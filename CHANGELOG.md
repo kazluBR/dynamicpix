@@ -32,6 +32,11 @@ the editor is at 1.2.3.
 - v1 code preserved as a working copy (Task 0.5): `dist/nonogram.js`
   and `dist/editor.js` copied byte-for-byte to `src/legacy/`, plus
   the empty target structure in `src/`, `tests/` and `bench/`.
+- Agent guide (Task 0.7, PR #38): `AGENTS.md` at the repository
+  root, in English, with the complete content from spec section 6
+  (vision, how to run/test/build, Gitflow, structure, TypeScript
+  conventions, architecture patterns, do and do-not, validation,
+  recorded decisions).
 
 ### Changed
 
@@ -79,10 +84,24 @@ the editor is at 1.2.3.
   unprotected, which is what made the owner's direct commit above
   possible; `master` is protected.
 - Merged branches `feature/0.2-tooling`, `feature/0.3-lint`,
-  `feature/0.6-changelog` and the validation branch `feature/0.4-ci`
+  `feature/0.6-changelog`, `feature/0.5-legacy` and
+  `feature/0.7-agents` and the validation branch `feature/0.4-ci`
   remain on the remote: the GitHub connector has no delete-branch
   operation and the local git has no push credential, so remote
   branches cannot be deleted with the available tools.
+- Phase 0 gate (Task 0.8): the foundation is complete and verified.
+  Local validation passes on `development` at `58b1b1b` (merge of
+  PR #38): `npx tsc --noEmit`, `npm ci`, `npm run lint`, `npm test`
+  (no test files yet, `passWithNoTests`) and `npm run build`
+  (empty placeholder entry, as expected in Phase 0). The CI of
+  PR #38 was confirmed green by the repository owner in the GitHub
+  UI. The examples are unchanged from v1 (`examples/` and `dist/`
+  identical to `master`); `dist/nonogram.js` and `dist/editor.js`
+  are byte-identical to the copies in `src/legacy/` and to the
+  files at tag `v1.2.3`, so the examples behave as in v1. During
+  this session the execution-risk check fired again on local git
+  commands; the owner re-authorized proceeding with local commands
+  (2026-12-06), as on the first occurrence.
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 
