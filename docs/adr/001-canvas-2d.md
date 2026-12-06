@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -14,13 +14,15 @@ no touch support and no responsiveness.
 
 ## Decision
 
-Adopt **Canvas 2D** as the recommended renderer for v2.0.0, with an
-in-memory state model, undo by model snapshot, and Pointer Events
-plus `ResizeObserver`/DPR — keeping the puzzle JSON format and the
+Adopt **Canvas 2D** as the renderer for v2.0.0, with an in-memory
+state model, undo by model snapshot, and Pointer Events plus
+`ResizeObserver`/DPR — keeping the puzzle JSON format and the
 essential public API.
 
-This decision is only final after the Phase 2 benchmark (Task 2.4).
-Until then its status stays `Proposed`.
+**Status: Accepted** — decided in Task 2.4 (Checkpoint 2,
+2026-12-06) on the measured numbers in "Baseline measured" and
+"Decision record" below. The benchmark confirmed the recommendation
+by orders of magnitude in every metric, so the decision is final.
 
 ## Alternatives considered
 
@@ -141,12 +143,55 @@ nodes — that is the ceiling the renderer has to stay close to, and
 the Canvas prototype stays within a few microseconds of it per move
 while adding the actual drawing.
 
+## Decision record (Task 2.4 — Checkpoint 2)
+
+Decided on 2026-12-06, in Google Chrome for Testing
+158.0.8127.107, from `bench/results/v1-baseline.json` (Task 2.2)
+and `bench/results/canvas-prototype.json` (Task 2.3). Canvas 2D is
+clearly superior in every measured metric, at every size — the gain
+is not marginal, so option A (optimized SVG) is not taken:
+
+- **Mount:** 28x to 133x faster (0.4–2.2 ms vs 25.4–111.8 ms).
+- **Move:** ~500x to 15,000x faster, and flat (~0.001–0.003 ms at
+  every size, O(1) per dirty region) instead of growing with the
+  grid (1.8–14.6 ms, O(grid)).
+- **Drag:** the v1 falls below 60 fps of paint throughput at 30x30
+  (90 fps) and beyond (21 fps at 50x50, 26 fps at editor-max);
+  the Canvas prototype stays orders of magnitude above 60 fps at
+  every size (78,000–263,000 fps of throughput).
+- **Zoom step:** 3x to 50x faster (0.7–1.8 ms vs 5.9–45.2 ms).
+- **DOM nodes:** 1 per instance vs 2,327–14,135.
+- **Undo:** the v1 retains 12.9–81.1 MB of serialized SVG strings
+  with no cap; the Canvas prototype retains only the model
+  snapshots (80 KB–1.25 MB), never serializing anything.
+
+Read honestly: the harness drag loop paints synchronously, without
+vsync, so both drag numbers are paint throughput, not displayed
+frame rates — but they are measured the same way on both sides.
+Single-run digits vary (one repeated run showed a single low drag
+outlier of 10,761 fps at 20x20 from a scheduling stall); the orders
+of magnitude are what matter, and they are the same across repeated
+runs. The prototype has no clues, no accessibility, no Pointer
+Events and no DPR scaling, but that feature gap does not change the
+orders of magnitude: the final renderer (Phase 4) adds those
+features on the same drawing path.
+
+Consequences of accepting:
+
+- Proceed to Phase 3 (shared core), then Phase 4 (final Canvas
+  renderer, spec § 2.5).
+- The prototype (`bench/canvas-prototype.ts`) is disposable: it is
+  not the base of the final renderer and is never imported by
+  `src/`.
+- The ARIA layer and keyboard navigation remain mandatory in the
+  same version (Phase 6); Canvas without ARIA is a regression and
+  cannot ship.
+
 ## Conditions (non-negotiable)
 
-1. **Benchmark before rewriting** (Phase 2): measure current SVG vs.
-   the Canvas prototype at 30x30 and 50x50 (creation time, time per
-   move, FPS while dragging, memory). If the measured gain is small,
-   re-evaluate option A before proceeding.
+1. **Benchmark before rewriting** (Phase 2): done in Tasks 2.2–2.4
+   — the gain is orders of magnitude, not small, so option A was
+   not re-evaluated; the decision is recorded above.
 2. **Accessibility as a requirement, not as a follow-up:** ARIA layer
    - keyboard navigation in the same version (Phase 6).
 3. **Preserved contract:** JSON and `getState`/`loadState`/`receiveMove`

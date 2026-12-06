@@ -63,6 +63,26 @@ the editor is at 1.2.3.
   model integration tests in `tests/core/fixtures.test.ts`.
 - 118 domain tests in `tests/core/` (2 + 26 + 14 + 24 + 25 + 12
   - 15 across Tasks 1.1-1.7), all passing.
+- Reproducible benchmark harness and Phase 2 measurements
+  (Tasks 2.1-2.3, PRs #49-#51): `bench/bench.ts` with a
+  `BenchmarkDriver` interface and a model driver (Phase 1 core,
+  0 DOM nodes), `bench/puzzles.ts` with a deterministic puzzle
+  generator (seeded mulberry32, no `Math.random()`), fixed
+  scenarios 20x20, 30x30, 50x50 and editor-max (125x50) and
+  fixed metrics (mount, move, drag, resize, DOM nodes, undo
+  memory), readable and JSON output (`npm run bench`); a browser
+  runner `bench/browser-bench.ts` (`npm run bench:v1`) measuring
+  the v1 legacy in real Chrome (Playwright/Chrome for Testing)
+  with the same scenarios and metric definitions, results in
+  `bench/results/v1-baseline.json` and the v1 vs. Canvas table in
+  `docs/adr/001-canvas-2d.md`; a disposable Canvas prototype
+  `bench/canvas-prototype.ts` (grid + paint + dirty-region redraw
+  only, never imported by `src/`), measured with
+  `npm run bench:canvas`, results in
+  `bench/results/canvas-prototype.json`.
+- 28 benchmark tests in `tests/bench/` (8 harness smoke tests,
+  13 v1-baseline tests, 7 canvas-prototype tests); 146 tests
+  passing in total.
 
 ### Changed
 
@@ -191,6 +211,34 @@ the editor is at 1.2.3.
     column 5, one wrong cell at (0, 4) with color 1 where the
     solution is 0); no saved v1 state file exists in the
     repository, and marks are not part of a saved v1 state.
+- Phase 2 decision (Task 2.4, Checkpoint 2): Canvas 2D is
+  **accepted** as the v2.0.0 renderer (ADR-001 status `Proposed`
+  → `Accepted`), decided with numbers on 2026-12-06 in Google
+  Chrome for Testing 158.0.8127.107, from
+  `bench/results/v1-baseline.json` (Task 2.2) and
+  `bench/results/canvas-prototype.json` (Task 2.3). The gain is
+  orders of magnitude in every metric, at every size: mount
+  28x–133x faster (0.4–2.2 ms vs 25.4–111.8 ms); a move
+  ~500x–15,000x faster and flat (~0.001–0.003 ms, O(1) per dirty
+  region) instead of growing with the grid (1.8–14.6 ms,
+  O(grid)); drag below 60 fps of throughput in the v1 from
+  30x30 (21–90 fps) vs orders of magnitude above 60 fps in the
+  Canvas prototype (78,000–263,000 fps of throughput); a zoom
+  step 3x–50x faster (0.7–1.8 ms vs 5.9–45.2 ms); 1 DOM node vs
+  2,327–14,135; undo retained only as model snapshots
+  (80 KB–1.25 MB) vs 12.9–81.1 MB of serialized SVG strings with
+  no cap in the v1. Honesty notes: the harness drag is
+  synchronous paint throughput (no vsync), not a displayed frame
+  rate — measured the same way on both sides; single-run digits
+  vary (one repeated run showed a single low drag outlier of
+  10,761 fps at 20x20 from a scheduling stall), so the orders of
+  magnitude are what matter. The prototype has no clues, no
+  accessibility, no Pointer Events and no DPR scaling, but that
+  feature gap does not change the orders of magnitude. The
+  prototype is disposable and is not the base of the final
+  renderer (Phase 4, spec § 2.5); the ARIA layer and keyboard
+  navigation remain mandatory in the same version (Phase 6).
+  Phase 2 is complete; Phase 3 (shared core) can proceed.
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 
