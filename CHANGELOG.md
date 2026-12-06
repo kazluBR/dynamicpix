@@ -37,6 +37,32 @@ the editor is at 1.2.3.
   (vision, how to run/test/build, Gitflow, structure, TypeScript
   conventions, architecture patterns, do and do-not, validation,
   recorded decisions).
+- In-memory domain model (Phase 1, Tasks 1.1-1.7, PRs #41-#47):
+  `src/core/types.ts` and `src/core/assert.ts` (Task 1.1, PR #41)
+  with all section 2.4 domain types (`PuzzleJson`, `ClueSet`,
+  `PuzzleState`, `PuzzleModel`, `Move`, branded `CellIndex`) and
+  `assertNever`/`assertDefined`; `src/core/parse.ts` (Task 1.2,
+  PR #42) with `parsePuzzle`, `isPuzzleJson`, `assertPuzzleJson`
+  and `toCellIndex`, and typed `PuzzleParseError` codes
+  (`INVALID_COLORS`, `INVALID_SETTINGS`, `INVALID_POINTS`,
+  `DIMENSION_MISMATCH`); `src/core/clues.ts` (Task 1.3, PR #43)
+  with pure `computeClues` reproducing the v1 clue semantics
+  exactly; `src/core/model.ts` (Task 1.4, PR #44) with
+  `PuzzleModel` and `createModel`, grid in `Uint8Array` indexed
+  `j * width + i`, marks as an independent second `Uint8Array`,
+  `paint`/`mark`/`unmark` returning `Move` and exact
+  `toState`/`loadState` round-trip; `src/core/validate.ts`
+  (Task 1.5, PR #45) with pure `validateCell` (O(row + column))
+  and `validateAll`, and line states `valid`/`invalid`/
+  `incomplete`; `src/core/history.ts` (Task 1.6, PR #46) with
+  `History` (`push`/`undo`/`redo`/`clear`, configurable
+  `maxHistory`, default 100) by defensive-copy snapshots;
+  `tests/fixtures/` (Task 1.7, PR #47) with `mario.json` and
+  `pikachu.json` as byte-for-byte copies of the v1 examples,
+  `state-v1.json` generated in the v1 `getState` format, and the
+  model integration tests in `tests/core/fixtures.test.ts`.
+- 118 domain tests in `tests/core/` (2 + 26 + 14 + 24 + 25 + 12
+  - 15 across Tasks 1.1-1.7), all passing.
 
 ### Changed
 
@@ -102,6 +128,69 @@ the editor is at 1.2.3.
   this session the execution-risk check fired again on local git
   commands; the owner re-authorized proceeding with local commands
   (2026-12-06), as on the first occurrence.
+- Phase 1 gate (Task 1.8): the in-memory model is complete and
+  verified. Local validation passes on `development` at `d4bf78a`
+  (merge of PR #47): `npx tsc --noEmit`, `npm ci`,
+  `npm run lint` (0 errors, 0 warnings), `npm test` (118 tests
+  passing in 7 files) and `npm run build`. A grep for `document`,
+  `window`, `HTMLCanvasElement` and `HTMLElement` in `src/core/`
+  returns zero real matches (the only match is the word
+  "documented" in a pre-existing comment in `parse.ts`), so the
+  core has no DOM dependency. The model is stable and ready for
+  Phase 2 (benchmark and Canvas decision confirmation). Decisions
+  and divergences recorded during Phase 1:
+  - Task 1.1: clues are `{number, color}` objects, not
+    `number[][]` — spec section 2.4 was factually wrong against
+    the v1 format (verified in `generated jsons/mario.json` and
+    `src/legacy/editor.js`); `PuzzleJson`/`ClueSet` use
+    `Clue[][]`. `"rootDir": "src"` was removed from
+    `tsconfig.json`: the spec tsconfig (`rootDir: src` +
+    `include: [src, tests, bench]`) is rejected by `tsc`
+    (TS6059) as soon as the first test file exists. `PuzzleState`
+    gained `marks: readonly boolean[]` — v1 keeps marks as an
+    independent layer restored by undo.
+  - Task 1.2: `src/vite-env.d.ts` added (standard Vite setup
+    file; the tests import fixtures with `?raw` because
+    `node:fs` has no type declarations under this `tsc` setup).
+  - Task 1.3: v1 builds each clue list in reverse run order —
+    the editor scans each line from the far edge (right-to-left
+    for rows, bottom-to-top for columns) and appends each run
+    as it completes, so the run nearest the grid comes first.
+    This is preserved, not a divergence: it is load-bearing for
+    the renderer, which draws clue `j` at `pos - j * size`. The
+    implementation collects runs in reading order and reverses
+    each list, reproducing the `mario.json` and `pikachu.json`
+    clues exactly.
+  - Task 1.4: the model starts empty — `puzzle.points` is the
+    solution, not the starting grid. In `MARK`/`UNMARK` moves,
+    the `Move` color is the color that remains in the cell;
+    marking never changes the cell's color (in v1, a mark's
+    `move.color` was the color selected at drag time, meaningless
+    for the mark itself).
+  - Task 1.5: `PuzzleModel` gained `getSolutionCell(position)`,
+    mirroring `getCell` — the solution is stored as a second
+    flat `Uint8Array` inside the model, built from
+    `puzzle.points` in the constructor and exposed one cell at
+    a time, never as a mutable grid. v2 `valid` is exactly a
+    v1-validated row and v2 `invalid` is exactly a v1 `check()`
+    error; `incomplete` is only the explicit separation of the
+    third case, not a divergence.
+  - Task 1.6: `History` is a class, not an interface + factory
+    (both allowed by the spec). Contract: push the initial state
+    first to undo back to the start, then push the state after
+    each move; a new push discards any redoable future.
+    Snapshots are defensive copies of `PuzzleState`, never
+    `XMLSerializer`/`DOMParser` — the v1 undo bottleneck this
+    removes.
+  - Task 1.7: `mario.json` and `pikachu.json` are byte-for-byte
+    copies of the v1 examples (SHA-256 identical, not
+    reformatted — they keep the pre-existing Prettier warnings
+    of the originals). `state-v1.json` was generated by
+    replaying the v1 `Nonogram#getState` format over a scripted
+    mid-game Mario board (rows 0-2 as the solution, row 3 up to
+    column 5, one wrong cell at (0, 4) with color 1 where the
+    solution is 0); no saved v1 state file exists in the
+    repository, and marks are not part of a saved v1 state.
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 
