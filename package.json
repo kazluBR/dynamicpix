@@ -1,0 +1,29 @@
+{
+  "description": "JavaScript/TypeScript library to create and play nonograms, embeddable in other projects.",
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "eslint-plugin-import": "^2.31.0",
+    "prettier": "^3.3.3",
+    "tsx": "^4.19.2",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  },
+  "license": "MIT",
+  "name": "dynamicpix",
+  "scripts": {
+    "bench": "tsx bench/bench.ts",
+    "build": "tsc -p tsconfig.json && vite build",
+    "dev": "vite",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
+    "lint": "eslint src tests bench examples --ext .ts",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:watch": "vitest"
+  },
+  "type": "module",
+  "version": "2.0.0-alpha.0"
+}
