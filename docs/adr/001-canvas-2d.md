@@ -44,6 +44,52 @@ Until then its status stays `Proposed`.
 - If rejected: fall back to option A; Phases 4-5 become "optimized
   SVG renderer"; update the spec before proceeding.
 
+## Baseline measured (Task 2.2)
+
+Measured with `npm run bench:v1` (same scenarios, same metric
+definitions and same timing constants as the model harness — see
+`bench/README.md`), in Google Chrome for Testing 158.0.8127.107,
+on 2026-12-06. Full results in `bench/results/v1-baseline.json`.
+Timings are real-browser timings on the machine that ran them:
+compare orders of magnitude, not single digits. The deterministic
+metrics (`domNodes`, `undoMemoryBytes`, `undoSerialized`) are exact.
+
+| Scenario | mount (ms) | move (ms) | drag (fps) | resize (ms) | zoom step (ms) | DOM nodes | undo, snapshot-equiv. | undo, serialized total | Canvas (Task 2.3) |
+| -------- | ---------: | --------: | ---------: | ----------: | -------------: | --------: | --------------------: | ---------------------: | ----------------- |
+| 20 (20x20) | 25.4 | 1.84 | 196 | 6.0 | 5.9 | 2,327 | 80 KB | 12.9 MB | TBD |
+| 30 (30x30) | 34.7 | 3.74 | 90 | 0.1 | 12.6 | 5,111 | 180 KB | 29.2 MB | TBD |
+| 50 (50x50) | 93.0 | 14.58 | 21 | 0.0 | 45.2 | 14,135 | 500 KB | 81.1 MB | TBD |
+| editor-max (125x50) | 111.8 | 10.52 | 26 | 0.0 | 31.4 | 12,695 | 1.25 MB | 58.6 MB | TBD |
+
+Notes on the numbers:
+
+- **A move gets slower as the grid grows** (1.8 ms at 20x20, 14.6 ms
+  at 50x50): every `makeMove` validates the whole grid and
+  serializes the whole SVG once (`#validate` + `#addState`). The
+  cost of one move is O(grid), not O(move).
+- **Drag falls below 60 fps at 30x30 and beyond** (90 fps at 30x30,
+  21 fps at 50x50, 26 fps at editor-max): a drag stroke is not
+  fluid on larger grids in the v1.
+- **DOM nodes**: 2,327 at 20x20, 14,135 at 50x50. The editor always
+  builds the full 125x50 grid (12,695 nodes), whatever the puzzle
+  size.
+- **Undo is the heaviest cost**: the v1 keeps one serialized SVG
+  string per state, with no cap — 101 states retained after 100
+  moves, 12.9 MB at 20x20 and 81.1 MB at 50x50 (mean 128 KB and
+  803 KB per state). The snapshot-equivalent column (80 KB to
+  500 KB) is what the same history costs as model snapshots
+  (100 states x cells x 2 bytes), for comparison.
+- **`resizeMs` is ~0 because the integer cell size barely moves**
+  across the harness's five containers, so most of those resizes
+  are no-ops for the v1. The `zoom step` column is the cost a user
+  actually feels when zooming: one `maximize(1)` rebuilds every
+  node's geometry (5.9 ms at 20x20, 45.2 ms at 50x50).
+
+For reference, the model driver (Phase 1 core, no rendering)
+measures the same scenarios in microseconds per move with 0 DOM
+nodes — that is the ceiling the renderer has to stay close to, and
+what the Canvas prototype (Task 2.3) is measured against.
+
 ## Conditions (non-negotiable)
 
 1. **Benchmark before rewriting** (Phase 2): measure current SVG vs.

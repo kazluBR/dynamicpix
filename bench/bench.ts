@@ -6,8 +6,11 @@
 // code path. What varies between those tasks is only the driver: a
 // `BenchmarkDriver` mounts an instance, paints cells, resizes it and
 // reports how many DOM nodes it created. This file ships the model
-// driver (the Phase 1 core, no rendering); the v1 and Canvas drivers
-// arrive in Tasks 2.2 and 2.3.
+// driver (the Phase 1 core, no rendering). The v1 driver cannot run
+// in-process — the legacy code needs a real DOM/SVG implementation —
+// so it lives in the browser runner (`bench/browser-bench.ts`,
+// Task 2.2), which shares this file's timing constants and metric
+// definitions; the Canvas driver (Task 2.3) joins it there.
 //
 // Metrics, per scenario (see `bench/README.md` for the definitions):
 // `mountMs`, `moveMs`, `dragFps`, `resizeMs`, `domNodes`,
@@ -166,18 +169,21 @@ export interface BenchmarkResult {
 }
 
 // How many times each timed operation repeats (median for mount and
-// resize, mean over all cells for a move).
-const TIMING_RUNS = 5
+// resize, mean over all cells for a move). Exported: the browser
+// runner (`bench/browser-bench.ts`, Task 2.2) measures the same way,
+// so these constants are the single source of truth for both runners
+// and the v1 baseline stays comparable with the model driver.
+export const TIMING_RUNS: number = 5
 // The drag simulation: at least this many frames, 4 cells painted per
 // frame, extended until 5 ms have elapsed so the timer resolution can
 // never produce an infinite FPS.
-const DRAG_FRAMES = 120
-const DRAG_CELLS_PER_FRAME = 4
-const DRAG_MIN_ELAPSED_MS = 5
+export const DRAG_FRAMES: number = 120
+export const DRAG_CELLS_PER_FRAME: number = 4
+export const DRAG_MIN_ELAPSED_MS: number = 5
 // Moves recorded in the undo history (the `History` default, Task 1.6).
-const UNDO_MOVES = 100
+export const UNDO_MOVES: number = 100
 // One snapshot byte per cell (color) plus one per mark, per stored state.
-const SNAPSHOT_BYTES_PER_CELL = 2
+export const SNAPSHOT_BYTES_PER_CELL: number = 2
 
 /** Median of a non-empty list of numbers. */
 export function median(values: readonly number[]): number {
@@ -354,8 +360,8 @@ function parseArgs(argv: readonly string[]): CliOptions {
   return { scenario, json, driver }
 }
 
-/** One human-readable line per scenario. */
-function formatHuman(result: BenchmarkResult): string {
+/** One human-readable line per scenario. Shared with the browser runner. */
+export function formatHuman(result: BenchmarkResult): string {
   const lines: string[] = [`dynamicpix benchmark — driver: ${result.driver}`]
   for (const metrics of result.scenarios) {
     lines.push(

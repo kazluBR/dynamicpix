@@ -8,8 +8,11 @@ on the same puzzles, with the same definitions, through the same code
 path. What varies between those tasks is only the **driver**: a
 `BenchmarkDriver` mounts an instance, paints cells, resizes it and
 reports how many DOM nodes it created. This directory ships the
-`model` driver (the Phase 1 in-memory core, no rendering); the `v1`
-and `canvas` drivers arrive in Tasks 2.2 and 2.3.
+`model` driver (the Phase 1 in-memory core, no rendering). The `v1`
+driver (Task 2.2) runs in a real browser instead — see
+[Measuring the v1 baseline](#measuring-the-v1-baseline-browser-runner)
+— because the legacy code needs a real DOM/SVG implementation; the
+`canvas` driver arrives in Task 2.3 and joins it there.
 
 ## How to run
 
@@ -62,15 +65,88 @@ dynamicpix benchmark — driver: model
 
 ## How to interpret each metric
 
-| Metric            | Definition                                                                                                    | What it tells you                                                                                                                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mountMs`         | Median time to build the instance, over 5 runs.                                                               | Cost of creating/mounting one game. For v1 this includes building the SVG DOM; for the model driver it is just `createModel`.                                                                                                                                                                            |
-| `moveMs`          | Mean time to paint one cell (every cell painted once).                                                        | Cost of a single move. The model driver paints in microseconds; a DOM driver pays a node update per move.                                                                                                                                                                                                |
-| `dragFps`         | Frames per second while drag-painting: at least 120 frames, 4 cells painted per frame along a row-major path. | Whether a drag stroke stays fluid. 60 fps is the bar for a smooth drag. The model driver reports a very high number because no drawing happens per frame — it is the ceiling imposed by the model alone, not the frame rate a user would see. The Canvas driver (Task 2.3) adds the draw cost per frame. |
-| `resizeMs`        | Median time of a resize/zoom, over 5 runs.                                                                    | Cost of adapting to a new container size. For v1 this rebuilds the SVG; for the model driver it is the O(1) layout math the renderer derives the cell size from.                                                                                                                                         |
-| `domNodes`        | DOM nodes the mounted instance created.                                                                       | The v1 cost driver: the editor pre-allocates 12,500 SVG nodes at 125x50. The model driver creates 0; Canvas creates 1 element per instance.                                                                                                                                                              |
-| `undoMemoryBytes` | Undo-history payload bytes after `undoMoves` (100) moves.                                                     | Memory retained by undo. It is the deterministic snapshot payload: 1 byte per cell color + 1 byte per mark, per stored state (`states x cells x 2`). The v1 undo serializes the whole SVG per move; its driver measures the serialized string length the same way, so the numbers stay comparable.       |
-| `undoMoves`       | Moves recorded in the undo history (always 100).                                                              | The `History` default limit (Task 1.6).                                                                                                                                                                                                                                                                  |
+| Metric            | Definition                                                                                                    | What it tells you                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mountMs`         | Median time to build the instance, over 5 runs.                                                               | Cost of creating/mounting one game. For v1 this includes building the SVG DOM; for the model driver it is just `createModel`.                                                                                                                                                                                                                                                                                               |
+| `moveMs`          | Mean time to paint one cell (every cell painted once).                                                        | Cost of a single move. The model driver paints in microseconds; a DOM driver pays a node update per move.                                                                                                                                                                                                                                                                                                                   |
+| `dragFps`         | Frames per second while drag-painting: at least 120 frames, 4 cells painted per frame along a row-major path. | Whether a drag stroke stays fluid. 60 fps is the bar for a smooth drag. The model driver reports a very high number because no drawing happens per frame — it is the ceiling imposed by the model alone, not the frame rate a user would see. The Canvas driver (Task 2.3) adds the draw cost per frame.                                                                                                                    |
+| `resizeMs`        | Median time of a resize/zoom, over 5 runs.                                                                    | Cost of adapting to a new container size. For v1 this rebuilds the SVG; for the model driver it is the O(1) layout math the renderer derives the cell size from.                                                                                                                                                                                                                                                            |
+| `domNodes`        | DOM nodes the mounted instance created.                                                                       | The v1 cost driver: the editor pre-allocates 12,500 SVG nodes at 125x50. The model driver creates 0; Canvas creates 1 element per instance.                                                                                                                                                                                                                                                                                 |
+| `undoMemoryBytes` | Undo-history payload bytes after `undoMoves` (100) moves.                                                     | Memory retained by undo. It is the deterministic snapshot payload: 1 byte per cell color + 1 byte per mark, per stored state (`states x cells x 2`). The v1 driver reports this same snapshot-equivalent number so drivers stay comparable — and additionally measures what the v1 actually retains: the serialized SVG strings, recorded per scenario as `undoSerialized` in `bench/results/v1-baseline.json` (see below). |
+| `undoMoves`       | Moves recorded in the undo history (always 100).                                                              | The `History` default limit (Task 1.6).                                                                                                                                                                                                                                                                                                                                                                                     |
+
+## Measuring the v1 baseline (browser runner)
+
+The v1 driver cannot run in-process: the legacy code (`src/legacy/`)
+builds real SVG in the DOM, reads nodes back by id and serializes
+the whole SVG for undo. It is measured in a real Chrome through
+`bench/browser-bench.ts`, with the same scenarios, the same metric
+definitions and the same timing constants as `bench/bench.ts` — the
+page-side measurement mirrors `runScenario` step by step, so the
+numbers are comparable with the `model` driver.
+
+Prerequisite — Chrome for Testing (Playwright's own CDN is blocked
+in this sandbox, so the browser comes from Chrome for Testing):
+
+```bash
+npx @puppeteer/browsers install chrome@stable
+```
+
+Run it:
+
+```bash
+npm run bench:v1 -- --scenario 20
+npm run bench:v1 -- --scenario editor-max --json
+```
+
+| Flag            | Values                                | Default                    |
+| --------------- | ------------------------------------- | -------------------------- |
+| `--scenario`    | `20`, `30`, `50`, `editor-max`, `all` | `all`                      |
+| `--driver`      | `v1`                                  | `v1`                       |
+| `--json`        | (flag, no value)                      | off: human-readable + JSON |
+| `--help` / `-h` | (flag, no value)                      | —                          |
+
+Every run writes `bench/results/v1-baseline.json` (the recorded
+baseline) and prints the same result. The file holds the harness
+metrics plus, per scenario, `undoSerialized`: what the v1 actually
+retains for undo — `statesRetained` (101: the initial state plus one
+per move; the v1 has no history cap, unlike the v2 `History`),
+`meanBytesPerState` and `totalBytes` of the serialized `#main` SVG
+strings — and `resizeRebuild`: the time of one real zoom step
+(`maximize(1)`), which rebuilds every node's geometry. It is recorded
+separately because the harness `resizeMs` barely moves the integer
+cell size across its five containers, so most of those resizes are
+no-ops for the v1; the zoom-step number is the cost a user actually
+feels when zooming.
+
+How the v1 driver maps the harness operations (see
+`runV1ScenarioInPage` in `bench/browser-bench.ts`):
+
+- `mount`: `new nonogram({ size })` + `init(puzzle)` for the play
+  scenarios; `new editor({ size })` + `init(puzzle)` for
+  `editor-max`, which always builds the full 125x50 grid. The cell
+  size comes from the scenario (`settings.gridLength`).
+- `paintCell`: the nonogram paints through its public `makeMove`
+  (which validates the whole grid and serializes the SVG once per
+  move — that is the v1 cost being measured). The editor has no
+  public move API, so it paints through the same mouse path a user
+  takes: `mousedown` on the cell's aux rect, `mouseup` on the body
+  (which ends the drag and saves the state).
+- `resize`: the v1 has no container-based resize; its zoom is the
+  cell size (`maximize`/`minimize`), which rebuilds every node's
+  geometry. The target cell size is the one that fits the container.
+- `domNodes`: the svg element itself plus every node it created.
+- `snapshot`: the board read back from the DOM (`getState()` parsed
+  for the nonogram; fills read directly for the editor, which has no
+  `getState`/`loadState`).
+
+The browser binary is resolved from `DYNAMICPIX_CHROME_PATH` first,
+otherwise from the latest version under
+`~/.cache/puppeteer/chrome` (the `@puppeteer/browsers` install
+location). Timings are real-browser timings on the machine that ran
+them — compare orders of magnitude, not single digits. The
+deterministic metrics (`domNodes`, `undoMemoryBytes`,
+`undoSerialized`) are exact and must match across runs.
 
 ## Determinism and comparability
 
@@ -97,10 +173,20 @@ and run the same scenarios with `--driver <name>`. No measurement
 code changes: the harness, the scenarios and the metric definitions
 stay fixed.
 
+That holds for drivers that can run in-process (the `model` driver).
+A driver that needs a real browser — the `v1` driver (Task 2.2) and
+the `canvas` driver (Task 2.3) — lives in the browser runner
+(`bench/browser-bench.ts`) instead: same scenarios, same metric
+definitions, same timing constants imported from `bench/bench.ts`,
+with the measurement mirrored page-side (`runV1ScenarioInPage`).
+Register it in `listBrowserDriverNames` there and run it with
+`npm run bench:v1 -- --driver <name>`.
+
 ## What this harness does not measure (yet)
 
 The `model` driver measures the Phase 1 core only — no rendering,
-no input handling, no browser. DOM cost appears with the `v1`
-driver (Task 2.2) and the per-frame draw cost with the `canvas`
-driver (Task 2.3). Until then, `dragFps` and `resizeMs` from the
-model driver are lower bounds, not user-visible frame rates.
+no input handling, no browser. The `v1` driver (Task 2.2) adds the
+real DOM/SVG cost in Chrome, and the per-frame draw cost arrives
+with the `canvas` driver (Task 2.3). Until then, `dragFps` and
+`resizeMs` from the model driver are lower bounds, not user-visible
+frame rates.
