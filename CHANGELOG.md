@@ -29,6 +29,9 @@ the editor is at 1.2.3.
 - Changelog and ADR skeletons (Task 0.6): this file and
   `docs/adr/001-canvas-2d.md`, `docs/adr/002-typescript.md`,
   `docs/adr/007-gitflow.md`.
+- v1 code preserved as a working copy (Task 0.5): `dist/nonogram.js`
+  and `dist/editor.js` copied byte-for-byte to `src/legacy/`, plus
+  the empty target structure in `src/`, `tests/` and `bench/`.
 
 ### Changed
 
@@ -42,12 +45,14 @@ the editor is at 1.2.3.
 - Task 0.1 baseline: `master` HEAD
   `cef8cd3a748a519d91f28ea6b7b4a783fff2f4a2` (merge of PR #32,
   "Nonogram Version 1.2.3", 2023-03-21). Tag `v1.2.3` was created
-  locally on that HEAD, but its push to the remote is still pending:
-  the local git has no push credential, and the GitHub connector has
-  no tag-creation operation, so the remote currently has no tags
-  (verified 2026-12-06). Until the tag is created and verified on
-  the remote, the v1 code must not be copied to `src/legacy/`
-  (Task 0.5 is blocked on this).
+  on that HEAD and verified on the remote on 2026-12-06:
+  `git ls-remote --tags origin` returns `v1.2.3` →
+  `cef8cd3a748a519d91f28ea6b7b4a783fff2f4a2`, and
+  `dist/nonogram.js` (nonogram 1.2.3) and `dist/editor.js`
+  (editor 1.0.0) are browsable at that tag on GitHub. The tag was
+  created by the repository owner, because the local git has no
+  push credential and the GitHub connector has no tag-creation
+  operation.
 - Task 0.4 exception (owner action, not a new pattern): the
   `.github/workflows/ci.yml` file was added to `development` by a
   direct commit from the repository owner (Lucas, commit
@@ -73,11 +78,11 @@ the editor is at 1.2.3.
   the gitflow is followed by discipline. `development` is currently
   unprotected, which is what made the owner's direct commit above
   possible; `master` is protected.
-- Merged branches `feature/0.2-tooling`, `feature/0.3-lint` and the
-  validation branch `feature/0.4-ci` remain on the remote: the
-  GitHub connector has no delete-branch operation and the local git
-  has no push credential, so remote branches cannot be deleted with
-  the available tools.
+- Merged branches `feature/0.2-tooling`, `feature/0.3-lint`,
+  `feature/0.6-changelog` and the validation branch `feature/0.4-ci`
+  remain on the remote: the GitHub connector has no delete-branch
+  operation and the local git has no push credential, so remote
+  branches cannot be deleted with the available tools.
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 
