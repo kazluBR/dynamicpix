@@ -27,9 +27,12 @@
 // (Task 2.3), so both sides of the Checkpoint 2 comparison are
 // measured in the same environment.
 //
-// Usage: `npm run bench:v1 -- [--scenario <name|all>] [--json]`.
+// Usage: `npm run bench:v1 -- [--scenario <name|all>] [--json]` for
+// the v1 driver, `npm run bench:canvas` (or
+// `npm run bench:v1 -- --driver canvas`) for the Canvas prototype.
 // The results are written to `bench/results/v1-baseline.json` and
-// printed human-readable and as JSON (like `npm run bench`).
+// `bench/results/canvas-prototype.json` respectively, and printed
+// human-readable and as JSON (like `npm run bench`).
 
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
@@ -46,6 +49,8 @@ import {
   formatHuman,
 } from './bench.js'
 import type { BenchmarkResult, ScenarioMetrics } from './bench.js'
+import { runCanvasScenarioInPage } from './canvas-prototype.js'
+import type { CanvasPrototypeFile, CanvasResizeRebuild } from './canvas-prototype.js'
 import { SCENARIOS, generatePuzzle, getScenario, listScenarioNames } from './puzzles.js'
 import type { ScenarioDefinition } from './puzzles.js'
 
@@ -93,9 +98,9 @@ interface LegacyEditor {
 declare const nonogram: new (config?: { size?: number }) => LegacyNonogram
 declare const editor: new (config?: { size?: number }) => LegacyEditor
 
-/** The browser drivers this runner knows (`v1` now; `canvas` joins in Task 2.3). */
+/** The browser drivers this runner knows: `v1` (Task 2.2) and `canvas` (Task 2.3). */
 export function listBrowserDriverNames(): readonly string[] {
-  return ['v1']
+  return ['v1', 'canvas']
 }
 
 /** Whether `name` is a driver this runner knows. */
@@ -447,6 +452,7 @@ function printBrowserUsage(): void {
   console.log(
     [
       'Usage: npm run bench:v1 -- [--scenario <name|all>] [--driver <name>] [--json]',
+      '   or: npm run bench:canvas -- [--scenario <name|all>] [--json]',
       '',
       `Scenarios: ${listScenarioNames().join(', ')}, all (default: all)`,
       `Drivers: ${listBrowserDriverNames().join(', ')} (default: v1)`,
@@ -454,9 +460,12 @@ function printBrowserUsage(): void {
       'Requires Chrome for Testing: npx @puppeteer/browsers install chrome@stable',
       '  (or set DYNAMICPIX_CHROME_PATH to the chrome binary).',
       '',
+      'The v1 driver writes bench/results/v1-baseline.json,',
+      'the canvas driver writes bench/results/canvas-prototype.json.',
+      '',
       'Examples:',
       '  npm run bench:v1 -- --scenario 20',
-      '  npm run bench:v1 -- --scenario editor-max --json',
+      '  npm run bench:canvas -- --scenario editor-max --json',
     ].join('\n'),
   )
 }
@@ -597,6 +606,81 @@ async function createLegacyPage(browser: Browser, scriptPath: string): Promise<P
   return page
 }
 
+/** Creates a page with the prototype container. The prototype appends its own canvas. */
+async function createCanvasPage(browser: Browser): Promise<Page> {
+  const page: Page = await browser.newPage()
+  // The `__name` shim, as in `createLegacyPage`: tsx transpiles
+  // nested functions with an esbuild `__name(fn, "name")` call, whose
+  // helper lives at the top of the Node module — but Playwright
+  // serializes only the page function, so the helper would be missing
+  // in the page. This no-op global makes those calls harmless.
+  await page.setContent(
+    '<div id="canvas-prototype"></div>' + '<script>function __name(fn) { return fn }</script>',
+  )
+  return page
+}
+
+/** Measures every given scenario with the Canvas prototype (one page, one canvas). */
+async function runCanvasBenchmark(
+  chromePath: string,
+  definitions: readonly ScenarioDefinition[],
+): Promise<CanvasPrototypeFile> {
+  const browser: Browser = await chromium.launch({
+    executablePath: chromePath,
+    args: ['--no-sandbox'],
+  })
+  try {
+    const page = await createCanvasPage(browser)
+    const scenarios: ScenarioMetrics[] = []
+    const resizeRebuild: CanvasResizeRebuild[] = []
+    for (const definition of definitions) {
+      const puzzle = generatePuzzle(definition.width, definition.height, definition.seed)
+      const result = await page.evaluate(runCanvasScenarioInPage, {
+        puzzle,
+        scenarioName: definition.name,
+        width: definition.width,
+        height: definition.height,
+        timingRuns: TIMING_RUNS,
+        dragFrames: DRAG_FRAMES,
+        dragCellsPerFrame: DRAG_CELLS_PER_FRAME,
+        dragMinElapsedMs: DRAG_MIN_ELAPSED_MS,
+        undoMoves: UNDO_MOVES,
+        snapshotBytesPerCell: SNAPSHOT_BYTES_PER_CELL,
+      })
+      scenarios.push({
+        scenario: result.scenario,
+        driver: result.driver,
+        width: result.width,
+        height: result.height,
+        mountMs: result.mountMs,
+        moveMs: result.moveMs,
+        dragFps: result.dragFps,
+        resizeMs: result.resizeMs,
+        domNodes: result.domNodes,
+        undoMemoryBytes: result.undoMemoryBytes,
+        undoMoves: result.undoMoves,
+      })
+      resizeRebuild.push({
+        scenario: result.scenario,
+        ms: result.resizeRebuildMs,
+      })
+    }
+    return {
+      driver: 'canvas',
+      environment: {
+        browser: 'Google Chrome for Testing',
+        browserVersion: browser.version(),
+        measuredAt: new Date().toISOString(),
+        command: 'npm run bench:canvas',
+      },
+      scenarios,
+      resizeRebuild,
+    }
+  } finally {
+    await browser.close()
+  }
+}
+
 /** Measures every given scenario with the v1 driver (one page per legacy script). */
 async function runBrowserBenchmark(
   chromePath: string,
@@ -696,10 +780,31 @@ async function main(argv: readonly string[]): Promise<number> {
   try {
     const definitions = options.scenario === 'all' ? SCENARIOS : [getScenario(options.scenario)]
     const chromePath = resolveChromePath()
-    const baseline = await runBrowserBenchmark(chromePath, definitions)
-    assertFiniteResult(baseline)
     const resultsDir = `${process.cwd()}/bench/results`
     mkdirSync(resultsDir, { recursive: true })
+    if (options.driver === 'canvas') {
+      const prototype = await runCanvasBenchmark(chromePath, definitions)
+      assertFiniteResult({ driver: prototype.driver, scenarios: prototype.scenarios })
+      writeFileSync(
+        `${resultsDir}/canvas-prototype.json`,
+        `${JSON.stringify(prototype, null, 2)}\n`,
+      )
+      const result: BenchmarkResult = {
+        driver: prototype.driver,
+        scenarios: prototype.scenarios,
+      }
+      if (options.json) {
+        console.log(JSON.stringify(prototype, null, 2))
+      } else {
+        console.log(formatHuman(result))
+        console.log('--- JSON ---')
+        console.log(JSON.stringify(prototype, null, 2))
+        console.log('Results written to bench/results/canvas-prototype.json')
+      }
+      return 0
+    }
+    const baseline = await runBrowserBenchmark(chromePath, definitions)
+    assertFiniteResult(baseline)
     writeFileSync(`${resultsDir}/v1-baseline.json`, `${JSON.stringify(baseline, null, 2)}\n`)
     const result: BenchmarkResult = { driver: baseline.driver, scenarios: baseline.scenarios }
     if (options.json) {

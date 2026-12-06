@@ -1,0 +1,81 @@
+{
+  "driver": "canvas",
+  "environment": {
+    "browser": "Google Chrome for Testing",
+    "browserVersion": "158.0.8127.107",
+    "measuredAt": "2026-12-06T20:18:17.678Z",
+    "command": "npm run bench:canvas"
+  },
+  "scenarios": [
+    {
+      "scenario": "20",
+      "driver": "canvas",
+      "width": 20,
+      "height": 20,
+      "mountMs": 0.9000000001396984,
+      "moveMs": 0.0032500000001164154,
+      "dragFps": 78000,
+      "resizeMs": 1.6999999999534339,
+      "domNodes": 1,
+      "undoMemoryBytes": 80000,
+      "undoMoves": 100
+    },
+    {
+      "scenario": "30",
+      "driver": "canvas",
+      "width": 30,
+      "height": 30,
+      "mountMs": 0.39999999990686774,
+      "moveMs": 0.0021111111110076308,
+      "dragFps": 124200,
+      "resizeMs": 0,
+      "domNodes": 1,
+      "undoMemoryBytes": 180000,
+      "undoMoves": 100
+    },
+    {
+      "scenario": "50",
+      "driver": "canvas",
+      "width": 50,
+      "height": 50,
+      "mountMs": 0.7000000001862645,
+      "moveMs": 0.001,
+      "dragFps": 262692.30768289807,
+      "resizeMs": 0,
+      "domNodes": 1,
+      "undoMemoryBytes": 500000,
+      "undoMoves": 100
+    },
+    {
+      "scenario": "editor-max",
+      "driver": "canvas",
+      "width": 125,
+      "height": 50,
+      "mountMs": 2.199999999953434,
+      "moveMs": 0.00088,
+      "dragFps": 239649.1227991863,
+      "resizeMs": 0,
+      "domNodes": 1,
+      "undoMemoryBytes": 1250000,
+      "undoMoves": 100
+    }
+  ],
+  "resizeRebuild": [
+    {
+      "scenario": "20",
+      "ms": 1.8000000000465661
+    },
+    {
+      "scenario": "30",
+      "ms": 1.0999999998603016
+    },
+    {
+      "scenario": "50",
+      "ms": 0.9000000001396984
+    },
+    {
+      "scenario": "editor-max",
+      "ms": 0.6999999999534339
+    }
+  ]
+}
