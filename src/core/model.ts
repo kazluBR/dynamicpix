@@ -10,11 +10,16 @@
 //
 // The model starts empty (all cells 0, no marks): `puzzle.points` is
 // the solution the player paints toward, not the starting grid, so it
-// is not copied into the cells. `createModel` trusts its input to be a
-// well-formed `PuzzleJson` (as produced by `parsePuzzle`, Task 1.2);
-// only the structural minimum (positive integer dimensions) is
-// re-checked here, so a programming error fails loudly instead of
-// building a broken grid.
+// is not copied into the cells. It is stored separately as a flat
+// `Uint8Array` (`solution`), so validation (Task 1.5) can compare the
+// current grid against it cell by cell without keeping a second copy
+// of the whole `PuzzleJson`. The solution is exposed only through
+// `getSolutionCell`, one cell at a time — never as a mutable grid.
+// `createModel` trusts its input to be a well-formed `PuzzleJson` (as
+// produced by `parsePuzzle`, Task 1.2); only the structural minimum
+// (positive integer dimensions, and solution colors in range via
+// `toCellIndex`) is re-checked here, so a programming error fails
+// loudly instead of building a broken grid.
 //
 // A `Move` records one operation for undo and for the preserved
 // `receiveMove` contract. For `MARK` / `UNMARK` the move's `color` is
@@ -31,6 +36,16 @@ export interface PuzzleModel {
   readonly height: number
   readonly colors: readonly string[]
   getCell(position: CellPosition): CellIndex
+  /**
+   * The solution color of a cell (from `puzzle.points`).
+   *
+   * Minimal extension added in Task 1.5: `validateCell` needs the
+   * solution to compare against, and the minimal interface from
+   * Task 1.4 did not expose it. One accessor, mirroring `getCell`,
+   * keeps the solution encapsulated (flat `Uint8Array` inside the
+   * implementation) instead of exposing the whole solution grid.
+   */
+  getSolutionCell(position: CellPosition): CellIndex
   paint(position: CellPosition, color: CellIndex): Move
   mark(position: CellPosition): Move
   unmark(position: CellPosition): Move
@@ -44,6 +59,7 @@ class PuzzleModelImpl implements PuzzleModel {
   readonly colors: readonly string[]
   private readonly cells: Uint8Array
   private readonly marks: Uint8Array
+  private readonly solution: Uint8Array
 
   constructor(puzzle: PuzzleJson) {
     const { width, height } = puzzle.settings
@@ -57,10 +73,31 @@ class PuzzleModelImpl implements PuzzleModel {
     this.colors = [...puzzle.colors]
     this.cells = new Uint8Array(width * height)
     this.marks = new Uint8Array(width * height)
+    // The solution is stored flat, in the same layout as the cells,
+    // so validation reads it with the same index math. Each point is
+    // converted at this boundary via `toCellIndex`, which rejects an
+    // out-of-range color instead of silently storing a broken solution.
+    this.solution = new Uint8Array(width * height)
+    for (let j = 0; j < height; j++) {
+      // Explicit annotations: without them, `tsc` reports TS7022
+      // (`point` implicitly `any`) — the narrowed type of `row`
+      // (via `assertDefined`) feeding the inference of `point`.
+      const row: number[] | undefined = puzzle.points[j]
+      assertDefined(row, `puzzle.points[${j}]`)
+      for (let i = 0; i < width; i++) {
+        const point: number | undefined = row[i]
+        assertDefined(point, `puzzle.points[${j}][${i}]`)
+        this.solution[j * width + i] = toCellIndex(point, this.colors.length)
+      }
+    }
   }
 
   getCell(position: CellPosition): CellIndex {
-    return this.currentColor(this.index(position))
+    return this.colorAt(this.cells, this.index(position))
+  }
+
+  getSolutionCell(position: CellPosition): CellIndex {
+    return this.colorAt(this.solution, this.index(position))
   }
 
   paint(position: CellPosition, color: CellIndex): Move {
@@ -70,7 +107,7 @@ class PuzzleModelImpl implements PuzzleModel {
       )
     }
     const index = this.index(position)
-    const previousColor = this.currentColor(index)
+    const previousColor = this.colorAt(this.cells, index)
     this.cells[index] = color
     return {
       action: 'PAINT',
@@ -146,9 +183,9 @@ class PuzzleModelImpl implements PuzzleModel {
     return j * this.width + i
   }
 
-  /** The current color of a cell, converted at the model boundary. */
-  private currentColor(index: number): CellIndex {
-    const cell = this.cells[index]
+  /** A color stored in a flat grid (`cells` or `solution`), converted at the model boundary. */
+  private colorAt(grid: Uint8Array, index: number): CellIndex {
+    const cell = grid[index]
     assertDefined(cell, `cell at index ${index}`)
     return toCellIndex(cell, this.colors.length)
   }
@@ -160,7 +197,7 @@ class PuzzleModelImpl implements PuzzleModel {
    */
   private markMove(action: 'MARK' | 'UNMARK', position: CellPosition, marked: boolean): Move {
     const index = this.index(position)
-    const previousColor = this.currentColor(index)
+    const previousColor = this.colorAt(this.cells, index)
     this.marks[index] = marked ? 1 : 0
     return {
       action,
