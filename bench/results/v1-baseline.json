@@ -1,0 +1,107 @@
+{
+  "driver": "v1",
+  "environment": {
+    "browser": "Google Chrome for Testing",
+    "browserVersion": "158.0.8127.107",
+    "measuredAt": "2026-12-06T20:00:30.874Z",
+    "command": "npm run bench:v1"
+  },
+  "scenarios": [
+    {
+      "scenario": "20",
+      "driver": "v1",
+      "width": 20,
+      "height": 20,
+      "mountMs": 25.399999999906868,
+      "moveMs": 1.8352499999999419,
+      "dragFps": 195.98236158744223,
+      "resizeMs": 6,
+      "domNodes": 2327,
+      "undoMemoryBytes": 80000,
+      "undoMoves": 100
+    },
+    {
+      "scenario": "30",
+      "driver": "v1",
+      "width": 30,
+      "height": 30,
+      "mountMs": 34.70000000006985,
+      "moveMs": 3.7434444444444184,
+      "dragFps": 90.0562851782364,
+      "resizeMs": 0.09999999997671694,
+      "domNodes": 5111,
+      "undoMemoryBytes": 180000,
+      "undoMoves": 100
+    },
+    {
+      "scenario": "50",
+      "driver": "v1",
+      "width": 50,
+      "height": 50,
+      "mountMs": 93,
+      "moveMs": 14.582280000000027,
+      "dragFps": 21.06630619876043,
+      "resizeMs": 0,
+      "domNodes": 14135,
+      "undoMemoryBytes": 500000,
+      "undoMoves": 100
+    },
+    {
+      "scenario": "editor-max",
+      "driver": "v1",
+      "width": 125,
+      "height": 50,
+      "mountMs": 111.79999999993015,
+      "moveMs": 10.516464000000004,
+      "dragFps": 26.226641897060432,
+      "resizeMs": 0,
+      "domNodes": 12695,
+      "undoMemoryBytes": 1250000,
+      "undoMoves": 100
+    }
+  ],
+  "undoSerialized": [
+    {
+      "scenario": "20",
+      "statesRetained": 101,
+      "meanBytesPerState": 128160,
+      "totalBytes": 12944160
+    },
+    {
+      "scenario": "30",
+      "statesRetained": 101,
+      "meanBytesPerState": 288760,
+      "totalBytes": 29164760
+    },
+    {
+      "scenario": "50",
+      "statesRetained": 101,
+      "meanBytesPerState": 803160,
+      "totalBytes": 81119160
+    },
+    {
+      "scenario": "editor-max",
+      "statesRetained": 101,
+      "meanBytesPerState": 580156,
+      "totalBytes": 58595756
+    }
+  ],
+  "resizeRebuild": [
+    {
+      "scenario": "20",
+      "ms": 5.900000000023283
+    },
+    {
+      "scenario": "30",
+      "ms": 12.600000000093132
+    },
+    {
+      "scenario": "50",
+      "ms": 45.199999999953434
+    },
+    {
+      "scenario": "editor-max",
+      "ms": 31.400000000023283
+    }
+  ]
+}

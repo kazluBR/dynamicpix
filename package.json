@@ -17,6 +17,7 @@
   "name": "dynamicpix",
   "scripts": {
     "bench": "tsx bench/bench.ts",
+    "bench:v1": "tsx bench/browser-bench.ts",
     "build": "tsc -p tsconfig.json && vite build",
     "dev": "vite",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" --no-error-on-unmatched-pattern",
