@@ -13,9 +13,10 @@
 import { describe, expect, it } from 'vitest'
 import marioText from '../../generated jsons/mario.json?raw'
 import pikachuText from '../../generated jsons/pikachu.json?raw'
-import { createModel } from '../../src/core/model.js'
+import { createModel, toPuzzleJson } from '../../src/core/model.js'
 import { parsePuzzle, toCellIndex } from '../../src/core/parse.js'
 import type { CellIndex, PuzzleJson, PuzzleState } from '../../src/core/types.js'
+import { validateAll } from '../../src/core/validate.js'
 
 const COLOR_COUNT = 4
 const COLORS = ['#ffffff', '#000000', '#ff0000', '#0000ff']
@@ -315,5 +316,140 @@ describe('toState / loadState', () => {
       historyLength: 0,
     }
     expect(() => model.loadState(broken)).toThrowError(RangeError)
+  })
+})
+
+describe('freeze / unfreeze (Task 3.1)', () => {
+  it('starts unfrozen and toggles', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    expect(model.isFrozen).toBe(false)
+    model.freeze()
+    expect(model.isFrozen).toBe(true)
+    model.freeze()
+    expect(model.isFrozen).toBe(true)
+    model.unfreeze()
+    expect(model.isFrozen).toBe(false)
+  })
+
+  it('does not block programmatic moves, solve or loadState while frozen', () => {
+    // v1 semantics: freeze gates only the mouse handlers; makeMove,
+    // solve and loadState never checked the flag.
+    const model = createModel(blankPuzzle(2, 2))
+    model.freeze()
+    model.paint({ i: 0, j: 0 }, color(1))
+    expect(model.getCell({ i: 0, j: 0 })).toBe(color(1))
+    model.mark({ i: 1, j: 1 })
+    expect(model.toState().marks[3]).toBe(true)
+    model.solve()
+    expect(model.getCell({ i: 0, j: 0 })).toBe(color(0))
+    model.loadState(createModel(blankPuzzle(2, 2)).toState())
+    expect(model.isFrozen).toBe(true)
+  })
+})
+
+describe('setColors (Task 3.1)', () => {
+  it('replaces the palette and keeps cell indices', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    model.paint({ i: 0, j: 0 }, color(1))
+    model.setColors(['#eeeeee', '#111111'])
+    expect(model.colors).toEqual(['#eeeeee', '#111111'])
+    expect(model.getCell({ i: 0, j: 0 })).toBe(color(1))
+  })
+
+  it('copies the palette defensively', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    const palette = ['#ffffff', '#000000']
+    model.setColors(palette)
+    palette.push('#ff0000')
+    expect(model.colors).toHaveLength(2)
+  })
+
+  it('rejects an empty palette', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    expect(() => model.setColors([])).toThrowError(RangeError)
+  })
+
+  it('rejects a palette too small for a painted cell or the solution', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    model.paint({ i: 0, j: 0 }, color(3))
+    expect(() => model.setColors(['#ffffff', '#000000'])).toThrowError(RangeError)
+    // The failed replacement leaves the palette untouched.
+    expect(model.colors).toEqual(COLORS)
+
+    const mario = parsePuzzle(JSON.parse(marioText) as unknown)
+    const marioModel = createModel(mario)
+    // Mario's solution uses color index 3, so 2 colors cannot hold it
+    // even though no cell is painted yet.
+    expect(() => marioModel.setColors(['#ffffff', '#000000'])).toThrowError(RangeError)
+  })
+
+  it('allows shrinking when the dropped colors are unused', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    model.paint({ i: 0, j: 0 }, color(1))
+    model.setColors(['#ffffff', '#000000'])
+    expect(model.colors).toHaveLength(2)
+  })
+})
+
+describe('solve (Task 3.1)', () => {
+  it('paints the solution and leaves marks untouched', () => {
+    const mario = parsePuzzle(JSON.parse(marioText) as unknown)
+    const model = createModel(mario)
+    model.mark({ i: 0, j: 0 })
+    model.paint({ i: 0, j: 0 }, color(1))
+    model.solve()
+    expect(validateAll(model)).toEqual({ result: 'valid', invalidRows: [], invalidColumns: [] })
+    expect(model.getCell({ i: 0, j: 0 })).toBe(color(0))
+    expect(model.toState().marks[0]).toBe(true)
+  })
+})
+
+describe('toPuzzleJson (Task 3.1)', () => {
+  it('reproduces mario.json from a solved mario model', () => {
+    const mario = parsePuzzle(JSON.parse(marioText) as unknown)
+    const model = createModel(mario)
+    model.solve()
+    expect(toPuzzleJson(model, mario.settings.gridLength)).toEqual(mario)
+  })
+
+  it('drops unused palette colors and remaps indices in scan order', () => {
+    const model = createModel(blankPuzzle(3, 1))
+    // Palette is [#ffffff, #000000, #ff0000, #0000ff]; paint only
+    // blue (3) then red (2): the rebuilt list follows first use.
+    model.paint({ i: 0, j: 0 }, color(3))
+    model.paint({ i: 2, j: 0 }, color(2))
+    const json = toPuzzleJson(model, 3)
+    expect(json.colors).toEqual(['#ffffff', '#0000ff', '#ff0000'])
+    expect(json.points).toEqual([[1, 0, 2]])
+    expect(json.horizontalNumbers).toEqual([
+      [
+        { number: 1, color: 2 },
+        { number: 1, color: 1 },
+      ],
+    ])
+    expect(json.settings).toEqual({
+      width: 3,
+      height: 1,
+      gridLength: 3,
+      horizontalNumbersLength: 2,
+      verticalNumbersLength: 1,
+    })
+    // The generated JSON round-trips through the input validation.
+    expect(parsePuzzle(json)).toEqual(json)
+  })
+
+  it('clamps clue lengths to 1 for a blank puzzle so it stays loadable', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    const json = toPuzzleJson(model, 2)
+    expect(json.colors).toEqual(['#ffffff'])
+    expect(json.settings.horizontalNumbersLength).toBe(1)
+    expect(json.settings.verticalNumbersLength).toBe(1)
+    expect(parsePuzzle(json)).toEqual(json)
+  })
+
+  it('rejects a non-positive gridLength', () => {
+    const model = createModel(blankPuzzle(2, 2))
+    expect(() => toPuzzleJson(model, 0)).toThrowError(RangeError)
+    expect(() => toPuzzleJson(model, 1.5)).toThrowError(RangeError)
   })
 })

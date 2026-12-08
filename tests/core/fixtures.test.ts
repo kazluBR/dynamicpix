@@ -1,4 +1,7 @@
-// tests/core/fixtures.test.ts — Task 1.7 tests.
+// tests/core/fixtures.test.ts — Task 1.7 tests, consolidated in
+// Task 3.1 (the v1 state string helpers that used to live here moved
+// to `src/core/parse.ts` as `parseState` / `serializeState`, and the
+// local solve helper became `PuzzleModel.solve`).
 //
 // The fixtures in `tests/fixtures/` are the real v1 puzzles, copied
 // byte-for-byte from `generated jsons/`, plus a v1 saved state
@@ -19,8 +22,8 @@ import pikachuOriginalText from '../../generated jsons/pikachu.json?raw'
 import { computeClues } from '../../src/core/clues.js'
 import { History } from '../../src/core/history.js'
 import { createModel } from '../../src/core/model.js'
-import { parsePuzzle, toCellIndex } from '../../src/core/parse.js'
-import type { CellIndex, CellPosition, PuzzleJson, PuzzleState } from '../../src/core/types.js'
+import { parsePuzzle, parseState, serializeState, toCellIndex } from '../../src/core/parse.js'
+import type { CellIndex, CellPosition, PuzzleJson } from '../../src/core/types.js'
 import { validateAll } from '../../src/core/validate.js'
 import marioFixtureText from '../fixtures/mario.json?raw'
 import pikachuFixtureText from '../fixtures/pikachu.json?raw'
@@ -63,16 +66,6 @@ function firstEmptyCell(puzzle: PuzzleJson): CellPosition {
   throw new Error('puzzle has no empty cell in its solution')
 }
 
-/** Paints every cell with its solution color. */
-function solve(model: ReturnType<typeof createModel>, puzzle: PuzzleJson): void {
-  for (let j = 0; j < puzzle.settings.height; j++) {
-    for (let i = 0; i < puzzle.settings.width; i++) {
-      const point = puzzle.points[j]?.[i] ?? 0
-      model.paint({ i, j }, toCellIndex(point, puzzle.colors.length))
-    }
-  }
-}
-
 describe('fixtures are byte-for-byte copies of the v1 examples', () => {
   it('mario.json matches generated jsons/mario.json', () => {
     expect(marioFixtureText).toBe(marioOriginalText)
@@ -99,7 +92,7 @@ describe.each(puzzles)('model integration — $name', ({ text }) => {
 
   it('solves the puzzle by painting every cell and validates it', () => {
     const model = createModel(puzzle)
-    solve(model, puzzle)
+    model.solve()
     expect(validateAll(model)).toEqual({ result: 'valid', invalidRows: [], invalidColumns: [] })
   })
 
@@ -129,7 +122,7 @@ describe.each(puzzles)('model integration — $name', ({ text }) => {
 
   it('round-trips getState/loadState, including marks', () => {
     const model = createModel(puzzle)
-    solve(model, puzzle)
+    model.solve()
     // Marks are an independent layer: marking an empty cell must
     // survive the round-trip and must not affect validation.
     const empty = firstEmptyCell(puzzle)
@@ -165,59 +158,6 @@ function readV1Fixture(text: string): { origin: string; puzzle: string; state: s
   return { origin, puzzle, state }
 }
 
-/**
- * Parses a v1 saved state — the string `Nonogram#getState` produces
- * (`src/legacy/nonogram.js`): color index + ',' per cell, ';' per
- * row — into a v2 `PuzzleState`. Marks are not part of a v1 saved
- * state (`getState` records only cell colors), so every mark is
- * `false`. Mirrors how v1 `loadState` reads the string back
- * (`state.split(';')`, then `split(',')` per row).
- */
-function parseV1State(
-  state: string,
-  width: number,
-  height: number,
-  colorCount: number,
-): PuzzleState {
-  const rows = state.split(';').filter((row) => row.length > 0)
-  if (rows.length !== height) {
-    throw new Error(`v1 state has ${rows.length} rows, expected ${height}.`)
-  }
-  const cells: CellIndex[] = []
-  for (const row of rows) {
-    const values = row.split(',').filter((value) => value.length > 0)
-    if (values.length !== width) {
-      throw new Error(`v1 state row has ${values.length} cells, expected ${width}.`)
-    }
-    for (const value of values) {
-      cells.push(toCellIndex(Number(value), colorCount))
-    }
-  }
-  return {
-    cells,
-    marks: Array.from({ length: width * height }, () => false),
-    width,
-    height,
-    historyLength: 0,
-  }
-}
-
-/**
- * Serializes a model back to the v1 `getState` string, so the test
- * can prove a v1 state survives a round-trip through the v2 model
- * byte-for-byte.
- */
-function toV1StateString(model: ReturnType<typeof createModel>): string {
-  let state = ''
-  for (let j = 0; j < model.height; j++) {
-    for (let i = 0; i < model.width; i++) {
-      state += `${model.getCell({ i, j })},`
-    }
-    state += ';'
-  }
-  return state
-}
-
 describe('state-v1.json — a v1 saved state loads into the v2 model', () => {
   const fixture = readV1Fixture(stateV1Text)
   const mario = parsePuzzle(JSON.parse(marioFixtureText) as unknown)
@@ -231,7 +171,7 @@ describe('state-v1.json — a v1 saved state loads into the v2 model', () => {
   it('loads into a fresh mario model with the scripted cells', () => {
     const model = createModel(mario)
     model.loadState(
-      parseV1State(fixture.state, mario.settings.width, mario.settings.height, mario.colors.length),
+      parseState(fixture.state, mario.settings.width, mario.settings.height, mario.colors.length),
     )
     // Rows 0-2 painted as the solution.
     expect(model.getCell({ i: 3, j: 0 })).toBe(toCellIndex(1, mario.colors.length))
@@ -250,7 +190,7 @@ describe('state-v1.json — a v1 saved state loads into the v2 model', () => {
   it('validates as one invalid row and one invalid column', () => {
     const model = createModel(mario)
     model.loadState(
-      parseV1State(fixture.state, mario.settings.width, mario.settings.height, mario.colors.length),
+      parseState(fixture.state, mario.settings.width, mario.settings.height, mario.colors.length),
     )
     expect(validateAll(model)).toEqual({ result: 'invalid', invalidRows: [4], invalidColumns: [0] })
   })
@@ -258,14 +198,14 @@ describe('state-v1.json — a v1 saved state loads into the v2 model', () => {
   it('round-trips back to the exact v1 string', () => {
     const model = createModel(mario)
     model.loadState(
-      parseV1State(fixture.state, mario.settings.width, mario.settings.height, mario.colors.length),
+      parseState(fixture.state, mario.settings.width, mario.settings.height, mario.colors.length),
     )
-    expect(toV1StateString(model)).toBe(fixture.state)
+    expect(serializeState(model.toState())).toBe(fixture.state)
   })
 
   it('rejects a malformed v1 state string', () => {
     expect(() =>
-      parseV1State('0,0,;', mario.settings.width, mario.settings.height, 4),
+      parseState('0,0,;', mario.settings.width, mario.settings.height, 4),
     ).toThrowError(Error)
   })
 })

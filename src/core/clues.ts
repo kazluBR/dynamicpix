@@ -61,6 +61,10 @@ function collectRuns(line: readonly CellIndex[]): Clue[] {
  * color index of the cell (0 = empty). The input is not mutated and is
  * assumed rectangular (guaranteed by `parsePuzzle`, Task 1.2); an empty
  * grid yields empty clue lists.
+ *
+ * Extracted from src/legacy/editor.js #getHorizontalNumbers and
+ * #getVerticalNumbers — the single implementation now; v1 nonogram
+ * only consumed the clues stored in the JSON.
  */
 export function computeClues(points: readonly (readonly CellIndex[])[]): ClueSet {
   const horizontal: Clue[][] = points.map((row) => collectRuns(row).reverse())

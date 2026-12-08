@@ -98,7 +98,14 @@ export interface ClueSet {
 }
 
 export type PuzzleParseErrorCode =
-  'INVALID_COLORS' | 'INVALID_SETTINGS' | 'INVALID_POINTS' | 'DIMENSION_MISMATCH'
+  | 'INVALID_COLORS'
+  | 'INVALID_SETTINGS'
+  | 'INVALID_POINTS'
+  | 'DIMENSION_MISMATCH'
+  // Added in Task 3.1 for the v1 saved-state string (parseState):
+  // a malformed state string is neither a colors, settings nor points
+  // problem, so it gets its own code instead of a misleading one.
+  | 'INVALID_STATE'
 
 /** Typed input error. Never let malformed JSON fail with a cryptic error. */
 export interface PuzzleParseError {

@@ -101,6 +101,10 @@ function mergeStatuses(row: LineStatus, column: LineStatus): ValidationResult {
  * column). The report lists the row and/or the column when they are
  * invalid; `result` is the merge of the two line statuses. An
  * out-of-grid position throws `RangeError` (from the model accessors).
+ *
+ * Extracted from src/legacy/nonogram.js #validate (per-line validated
+ * state) and check (wrongly painted cells), narrowed to the two lines
+ * a move can affect.
  */
 export function validateCell(model: PuzzleModel, position: CellPosition): ValidationReport {
   const row = rowStatus(model, position.j)
@@ -115,6 +119,10 @@ export function validateCell(model: PuzzleModel, position: CellPosition): Valida
 /**
  * Validates every row and every column — O(grid). Used only by an
  * explicit `check()`; per-move validation uses `validateCell`.
+ *
+ * Extracted from src/legacy/nonogram.js #validate and check (whole
+ * board form; v1 `check` returned an error count, v2 returns the
+ * structured report).
  */
 export function validateAll(model: PuzzleModel): ValidationReport {
   const invalidRows: number[] = []

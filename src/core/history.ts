@@ -31,6 +31,10 @@
 import { assertDefined } from './assert.js'
 import type { PuzzleState } from './types.js'
 
+// Extracted from src/legacy/nonogram.js #states/#addState/#recoverState
+// and the identical copy in src/legacy/editor.js — duplicated in v1,
+// a single implementation now, by model snapshot instead of serialized
+// SVG.
 export class History {
   readonly maxHistory: number
   private states: PuzzleState[] = []

@@ -1,4 +1,5 @@
-// src/core/model.ts — in-memory puzzle model (Task 1.4).
+// src/core/model.ts — in-memory puzzle model (Task 1.4, consolidated
+// in Task 3.1).
 //
 // Pure domain model: the grid lives in a `Uint8Array` (1 byte per
 // cell), indexed `j * width + i`, and the marks ("this cell is empty")
@@ -28,6 +29,7 @@
 // at drag time, which carries no meaning for the mark itself.
 
 import { assertDefined } from './assert.js'
+import { computeClues } from './clues.js'
 import { toCellIndex } from './parse.js'
 import type { CellIndex, CellPosition, Move, PuzzleJson, PuzzleState } from './types.js'
 
@@ -51,15 +53,44 @@ export interface PuzzleModel {
   unmark(position: CellPosition): Move
   toState(): PuzzleState
   loadState(state: PuzzleState): void
+  /**
+   * Whether interaction is frozen. Freeze is an input gate, exactly
+   * as in v1 (`src/legacy/nonogram.js` `#freeze`, checked only in the
+   * mouse handlers): it never blocks `paint` / `mark` / `unmark`
+   * themselves, so programmatic moves, `solve` and `loadState` keep
+   * working while frozen. The facade/input layer reads this flag and
+   * ignores pointer input while it is set.
+   */
+  readonly isFrozen: boolean
+  /** Freezes interaction (see `isFrozen`). Extracted from src/legacy/nonogram.js freeze. */
+  freeze(): void
+  /** Unfreezes interaction (see `isFrozen`). Extracted from src/legacy/nonogram.js unfreeze. */
+  unfreeze(): void
+  /**
+   * Replaces the palette. Cells and solution keep their color
+   * indices, so replacing the palette recolors the board by index —
+   * a deliberate semantic difference from the v1 editor, where
+   * squares held fill strings and `setPalette` left existing fills
+   * untouched (`src/legacy/editor.js` `setPalette`). Throws
+   * `RangeError` on an empty/non-string palette or when a cell or
+   * solution index would fall outside the new palette.
+   */
+  setColors(colors: readonly string[]): void
+  /**
+   * Paints every cell with its solution color. Marks are left
+   * untouched, as in v1. Extracted from src/legacy/nonogram.js solve.
+   */
+  solve(): void
 }
 
 class PuzzleModelImpl implements PuzzleModel {
   readonly width: number
   readonly height: number
-  readonly colors: readonly string[]
+  colors: readonly string[]
   private readonly cells: Uint8Array
   private readonly marks: Uint8Array
   private readonly solution: Uint8Array
+  private frozen = false
 
   constructor(puzzle: PuzzleJson) {
     const { width, height } = puzzle.settings
@@ -100,6 +131,9 @@ class PuzzleModelImpl implements PuzzleModel {
     return this.colorAt(this.solution, this.index(position))
   }
 
+  // Extracted from src/legacy/nonogram.js mouse painting
+  // (#endColorsChange) and src/legacy/editor.js painting: one cell
+  // painted with the selected color, recorded as a PAINT move.
   paint(position: CellPosition, color: CellIndex): Move {
     if (!Number.isInteger(color) || color < 0 || color >= this.colors.length) {
       throw new RangeError(
@@ -116,14 +150,20 @@ class PuzzleModelImpl implements PuzzleModel {
     }
   }
 
+  // Extracted from src/legacy/nonogram.js mark overlay (#endColorsChange
+  // mark branch): the mark layer flips, the cell color never changes.
   mark(position: CellPosition): Move {
     return this.markMove('MARK', position, true)
   }
 
+  // Extracted from src/legacy/nonogram.js mark overlay (UNMARK branch
+  // of #endColorsChange).
   unmark(position: CellPosition): Move {
     return this.markMove('UNMARK', position, false)
   }
 
+  // Extracted from src/legacy/nonogram.js getState, as the object form:
+  // the v1 string form lives in parse.ts (serializeState/parseState).
   toState(): PuzzleState {
     return {
       cells: Array.from(this.cells, (cell) => toCellIndex(cell, this.colors.length)),
@@ -136,6 +176,8 @@ class PuzzleModelImpl implements PuzzleModel {
     }
   }
 
+  // Extracted from src/legacy/nonogram.js loadState, as the object
+  // form (see toState above).
   loadState(state: PuzzleState): void {
     if (state.width !== this.width || state.height !== this.height) {
       throw new RangeError(
@@ -163,6 +205,44 @@ class PuzzleModelImpl implements PuzzleModel {
     }
     // `state.historyLength` is intentionally ignored: the model owns no
     // history in Phase 1 (see `toState`).
+  }
+
+  get isFrozen(): boolean {
+    return this.frozen
+  }
+
+  freeze(): void {
+    this.frozen = true
+  }
+
+  unfreeze(): void {
+    this.frozen = false
+  }
+
+  setColors(colors: readonly string[]): void {
+    if (colors.length === 0 || colors.some((color) => typeof color !== 'string')) {
+      throw new RangeError('Palette must be a non-empty array of color strings.')
+    }
+    // Cells and solution store indices into the palette: shrinking it
+    // below an index in use would leave the board pointing at colors
+    // that no longer exist, so reject instead of corrupting silently.
+    for (let k = 0; k < this.cells.length; k++) {
+      const cell = this.cells[k]
+      assertDefined(cell, `cell at index ${k}`)
+      const solutionCell = this.solution[k]
+      assertDefined(solutionCell, `solution cell at index ${k}`)
+      if (cell >= colors.length || solutionCell >= colors.length) {
+        throw new RangeError(
+          `Palette of ${colors.length} colors is too small: the board uses color index ${Math.max(cell, solutionCell)}.`,
+        )
+      }
+    }
+    // Defensive copy, as in the constructor.
+    this.colors = [...colors]
+  }
+
+  solve(): void {
+    this.cells.set(this.solution)
   }
 
   /** Flat index of a cell, `j * width + i`. Throws on out-of-grid positions. */
@@ -214,4 +294,67 @@ class PuzzleModelImpl implements PuzzleModel {
  */
 export function createModel(puzzle: PuzzleJson): PuzzleModel {
   return new PuzzleModelImpl(puzzle)
+}
+
+// Extracted from src/legacy/editor.js generateJson, with
+// #getHorizontalNumbers / #getVerticalNumbers via computeClues
+// (src/core/clues.ts) and #getMaxNumbers for the settings lengths.
+/**
+ * Serializes the model's current grid as a puzzle JSON — the editor's
+ * "generate JSON" operation. The color list is rebuilt from the cells
+ * in row-major scan order, starting with the background color
+ * (`colors[0]`): palette colors no cell uses are dropped and point
+ * indices are remapped to the rebuilt list, exactly as v1. Clues are
+ * recomputed from the points. `gridLength` is the editor's grid
+ * setting, carried into `settings` unchanged.
+ *
+ * Divergence from v1 (recorded): the clue lengths are clamped to at
+ * least 1. v1 `#getMaxNumbers` returns 0 for a blank puzzle, but
+ * `parsePuzzle` requires positive settings, so a v1 blank-puzzle JSON
+ * could never be loaded back in v2; clamping keeps the generated
+ * JSON round-trippable and the layout meaning (clue slots to draw)
+ * unchanged.
+ */
+export function toPuzzleJson(model: PuzzleModel, gridLength: number): PuzzleJson {
+  if (!Number.isInteger(gridLength) || gridLength <= 0) {
+    throw new RangeError(`gridLength must be a positive integer, got ${gridLength}.`)
+  }
+  const background = model.colors[0]
+  assertDefined(background, 'model.colors[0]')
+  const colors: string[] = [background]
+  const points: number[][] = []
+  const pointsAsIndex: CellIndex[][] = []
+  for (let j = 0; j < model.height; j++) {
+    const row: number[] = []
+    const rowAsIndex: CellIndex[] = []
+    for (let i = 0; i < model.width; i++) {
+      const color = model.colors[model.getCell({ i, j })]
+      assertDefined(color, `model color at (${i}, ${j})`)
+      let index = colors.indexOf(color)
+      if (index === -1) {
+        colors.push(color)
+        index = colors.length - 1
+      }
+      row.push(index)
+      rowAsIndex.push(toCellIndex(index, colors.length))
+    }
+    points.push(row)
+    pointsAsIndex.push(rowAsIndex)
+  }
+  const clues = computeClues(pointsAsIndex)
+  const maxClues = (rows: readonly (readonly unknown[])[]): number =>
+    Math.max(1, ...rows.map((row) => row.length))
+  return {
+    colors,
+    settings: {
+      width: model.width,
+      height: model.height,
+      gridLength,
+      horizontalNumbersLength: maxClues(clues.horizontal),
+      verticalNumbersLength: maxClues(clues.vertical),
+    },
+    points,
+    horizontalNumbers: clues.horizontal.map((row) => [...row]),
+    verticalNumbers: clues.vertical.map((row) => [...row]),
+  }
 }

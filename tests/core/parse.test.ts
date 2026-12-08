@@ -13,8 +13,15 @@
 import { describe, expect, it } from 'vitest'
 import marioText from '../../generated jsons/mario.json?raw'
 import pikachuText from '../../generated jsons/pikachu.json?raw'
-import type { PuzzleParseErrorCode } from '../../src/core/types.js'
-import { assertPuzzleJson, isPuzzleJson, parsePuzzle, toCellIndex } from '../../src/core/parse.js'
+import type { PuzzleParseErrorCode, PuzzleState } from '../../src/core/types.js'
+import {
+  assertPuzzleJson,
+  isPuzzleJson,
+  parsePuzzle,
+  parseState,
+  serializeState,
+  toCellIndex,
+} from '../../src/core/parse.js'
 
 const marioRaw: unknown = JSON.parse(marioText)
 const pikachuRaw: unknown = JSON.parse(pikachuText)
@@ -218,5 +225,49 @@ describe('isPuzzleJson and assertPuzzleJson', () => {
   it('the assertion throws on invalid input and passes valid input through', () => {
     expect(() => assertPuzzleJson(marioRaw)).not.toThrow()
     expectErrorWithCode(() => assertPuzzleJson({}), 'INVALID_COLORS')
+  })
+})
+
+describe('serializeState / parseState — v1 saved-state string (Task 3.1)', () => {
+  const state: PuzzleState = {
+    cells: [toCellIndex(0, 4), toCellIndex(1, 4), toCellIndex(2, 4), toCellIndex(0, 4)],
+    marks: [false, true, false, false],
+    width: 2,
+    height: 2,
+    historyLength: 7,
+  }
+
+  it('serializes to the exact v1 getState format, marks excluded', () => {
+    expect(serializeState(state)).toBe('0,1,;2,0,;')
+  })
+
+  it('parses the v1 format back, with no marks and no history', () => {
+    expect(parseState('0,1,;2,0,;', 2, 2, 4)).toEqual({
+      cells: state.cells,
+      marks: [false, false, false, false],
+      width: 2,
+      height: 2,
+      historyLength: 0,
+    })
+  })
+
+  it('round-trips byte-for-byte', () => {
+    const text = '0,0,3,;1,2,0,;0,0,0,;'
+    expect(serializeState(parseState(text, 3, 3, 4))).toBe(text)
+  })
+
+  it('accepts missing trailing separators, as v1 loadState did', () => {
+    expect(parseState('0,1;2,0', 2, 2, 4).cells).toEqual(state.cells)
+  })
+
+  it('rejects malformed state strings with INVALID_STATE', () => {
+    expectErrorWithCode(() => parseState('0,1,;', 2, 2, 4), 'INVALID_STATE')
+    expectErrorWithCode(() => parseState('0,1,2,;2,0,1,;', 2, 2, 4), 'INVALID_STATE')
+    expectErrorWithCode(() => parseState('0,x,;2,0,;', 2, 2, 4), 'INVALID_STATE')
+    expectErrorWithCode(() => parseState('0,4,;2,0,;', 2, 2, 4), 'INVALID_STATE')
+    expectErrorWithCode(() => parseState('0,-1,;2,0,;', 2, 2, 4), 'INVALID_STATE')
+    expectErrorWithCode(() => parseState('', 2, 2, 4), 'INVALID_STATE')
+    expectErrorWithCode(() => parseState('0,1,;2,0,;', 0, 2, 4), 'INVALID_STATE')
+    expectErrorWithCode(() => parseState('0,1,;2,0,;', 2, 2, 0), 'INVALID_STATE')
   })
 })

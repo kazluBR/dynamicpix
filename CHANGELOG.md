@@ -83,6 +83,29 @@ the editor is at 1.2.3.
 - 28 benchmark tests in `tests/bench/` (8 harness smoke tests,
   13 v1-baseline tests, 7 canvas-prototype tests); 146 tests
   passing in total.
+- Shared core consolidation (Task 3.1): every domain function that
+  existed in the v1 nonogram and/or editor now lives exactly once
+  in `src/core/`, on the Phase 1 model, each with an English origin
+  comment naming the legacy source. New `src/core/events.ts` with
+  `applyMove` / `revertMove` — the domain half of v1
+  `makeMove` / `undoMove`, preserving the exact `receiveMove`
+  payload shape `{action, color, squares: [{i, j, previousColor}]}`;
+  the DOM `CustomEvent` dispatch and the `onMove` callback belong
+  to the facade (Task 3.4), since the core never imports the DOM.
+  `PuzzleModel` gained `freeze` / `unfreeze` / `isFrozen`,
+  `setColors` (palette replacement) and `solve`, plus the
+  standalone `toPuzzleJson(model, gridLength)` — the editor's
+  `generateJson`, rebuilding the color list from the cells in
+  scan order and recomputing clues. `src/core/parse.ts` gained
+  `serializeState` / `parseState`, the exact v1 `getState` /
+  `loadState` saved-state string pair, moved out of the test
+  helpers where they previously lived; malformed state strings
+  throw the new typed code `INVALID_STATE`. The public barrel
+  `src/index.ts` is unchanged: the public API (`Nonogram`,
+  `Editor`) lands with the facades in Task 3.4.
+- 23 new core tests (6 events, 12 model, 5 parse; the fixtures
+  suite now exercises the core serialization instead of local
+  helpers); 169 tests passing in total.
 
 ### Changed
 
@@ -239,6 +262,37 @@ the editor is at 1.2.3.
   renderer (Phase 4, spec § 2.5); the ARIA layer and keyboard
   navigation remain mandatory in the same version (Phase 6).
   Phase 2 is complete; Phase 3 (shared core) can proceed.
+- Task 3.1 decisions and divergences (shared core extraction):
+  `events.ts` was created, as the spec allowed, because the move
+  contract is a domain concern shared by both facades while its
+  DOM dispatch is not; no runtime `parseMove` validator was added
+  (the spec types `makeMove` as receiving a `Move`, and the model
+  accessors already throw `RangeError` on invalid positions or
+  colors — revisit in Phase 7 if untrusted move payloads must be
+  accepted). Freeze lives on the model as a flag the input layer
+  reads; it deliberately does not block `paint` / `mark` /
+  `solve` / `loadState`, matching v1, where only the mouse
+  handlers checked `#freeze`. `setColors` keeps cell indices and
+  therefore recolors by index, a semantic difference from the v1
+  editor (squares held fill strings, so `setPalette` left
+  existing fills untouched); it rejects a palette too small for
+  any cell or solution index instead of corrupting the board.
+  `toPuzzleJson` clamps `horizontalNumbersLength` /
+  `verticalNumbersLength` to at least 1: v1 `#getMaxNumbers`
+  returns 0 for a blank puzzle, but `parsePuzzle` requires
+  positive settings, so a v1 blank-puzzle JSON could never be
+  loaded back in v2; clamping keeps generated JSON
+  round-trippable. `toPuzzleJson` lives in `model.ts`, not
+  `parse.ts`, because `parse.ts` importing the `PuzzleModel`
+  type while `model.ts` imports `toCellIndex` from `parse.ts`
+  would create an import cycle (ESLint `import/no-cycle`).
+  Deferred to Task 3.4 (facades): palette selection state
+  (`colorSelected` / mark mode), the editor `setGridLength`
+  resize, and wiring `History` into undo/redo — input/facade
+  concerns, not domain logic; if the wiring duplicates across
+  facades, extraction will be proposed then. The v1 `check()`
+  error count remains covered by `validateAll`'s structured
+  report (Phase 1 decision).
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 
