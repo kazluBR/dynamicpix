@@ -6,8 +6,9 @@
 // the editor lives here: the board *is* the drawing (`points` are
 // loaded as cells on `init`), `setGridStep` sets the size-arrow
 // step and thick-line interval without resizing (the v1
-// `setGridLength`, which also reset the square grid, stays as a
-// deprecated alias), `setPalette` replaces the colors and
+// `setGridLength` stays as a deprecated alias that now only
+// resizes the square grid, preserving the step), `setPalette`
+// replaces the colors and
 // `generateJson`
 // serializes the drawing back to the v1 puzzle format. Game-only
 // operations (`check`, `solve`, freeze, move relaying) live in
@@ -372,23 +373,24 @@ export class Editor {
   }
 
   /**
-   * Resizes the square grid to `value` x `value` and sets the
-   * grid step to `value`, preserving the overlapping drawing and
-   * marks (v1 kept the drawing in a pre-allocated maximum grid
-   * and only changed the visible area; the core model has fixed
+   * Resizes the square grid to `value` x `value`, preserving the
+   * overlapping drawing and marks and the current grid step (v1
+   * kept the drawing in a pre-allocated maximum grid and only
+   * changed the visible area; the core model has fixed
    * dimensions, so the facade rebuilds it at the new size). Undo
    * history restarts at the resized board: snapshots of the old
    * dimensions cannot be loaded back.
    *
    * @deprecated Since Task 5.3 the step and the board size are
    * separate responsibilities: use {@link Editor.setGridStep} to
-   * change the step without resetting the board. This alias keeps
-   * the full v1 behavior for compatibility and is documented in
+   * change the step. Unlike v1, where this method also set the
+   * step to `value`, in v2 it only resizes and preserves the
+   * current step — a deliberate divergence decided by the author,
+   * as v1 has no users to keep compatible with. Documented in
    * the Phase 7 migration guide.
    */
   setGridLength(value: number): void {
     assertGridStep(value)
-    this.session.gridStep = value
     this.resizeBoard(value, value)
   }
 

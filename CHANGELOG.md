@@ -529,6 +529,22 @@ the editor is at 1.2.3.
   deprecated alias keeps its v1 test); E2E grows from 31 to 32
   (draw, `setGridStep(3)`, increase-both grows 5x5 to 8x8 with
   no reset, arrow bounds refresh for the new step).
+- `setGridLength` resize-only (Task 5.3, additional commit):
+  testing the split above, the author noticed the deprecated
+  alias still dragged the step along — `setGridLength(10)` after
+  `setGridStep(3)` made the next increase-both jump 10x10 to
+  20x20 instead of 13x13. He explicitly accepted breaking with
+  v1 here, as v1 has no users: in v2 `setGridLength(value)` only
+  resizes the board to `value` x `value` and preserves the
+  current grid step, so `generateJson()` keeps writing the
+  preserved step as `settings.gridLength`. This supersedes the
+  full-v1-behavior alias described in the entry above; the
+  method stays `@deprecated` in favor of `setGridStep`, to be
+  documented in the Phase 7 migration guide. Tests: unit and
+  E2E counts unchanged (270 unit, 32 E2E); the alias test and
+  the `setGridStep` E2E now cover the author's scenario
+  (5x5, step 3, increase-both to 8x8, `setGridLength(10)`,
+  increase-both to 13x13, JSON `gridLength` still 3).
 
 ### Changed
 

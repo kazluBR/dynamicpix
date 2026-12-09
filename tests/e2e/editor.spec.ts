@@ -209,6 +209,18 @@ test.describe('editor Canvas renderer', () => {
     expect(state.cells[0]).toBe(1)
     // At 8x8 a decrease step of 3 is back within bounds.
     await expect(controls.getByLabel('Decrease width', { exact: true })).toBeEnabled()
+    // The deprecated setGridLength only resizes in v2: the board
+    // goes to 10x10 but the step stays 3 (v1 also set the step
+    // to 10, so the next increase jumped 10 -> 20).
+    await page.evaluate(() => window.harness.editorSetGridLength(10))
+    state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(10)
+    expect(state.height).toBe(10)
+    expect(state.cells[0]).toBe(1)
+    await controls.getByLabel('Increase width and height').click()
+    state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(13)
+    expect(state.height).toBe(13)
     const json = await page.evaluate(() => window.harness.editorJson())
     expect(json.settings.gridLength).toBe(3)
   })

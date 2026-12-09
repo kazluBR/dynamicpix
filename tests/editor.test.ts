@@ -65,24 +65,29 @@ describe('Editor facade delegation', () => {
     expect(editor.generateJson()).toEqual(mario)
   })
 
-  it('deprecated setGridLength alias keeps the v1 step-plus-reset behavior', () => {
+  it('deprecated setGridLength only resizes, preserving the grid step', () => {
     const editor = new Editor({ container: fakeContainer() })
     editor.init(smallPuzzle())
-    editor.setGridLength(3)
+    // The author's scenario: step 3, resize to 10, step stays 3.
+    editor.setGridStep(3)
+    editor.setGridLength(10)
     const json = editor.generateJson()
-    expect(json.settings.width).toBe(3)
-    expect(json.settings.height).toBe(3)
+    expect(json.settings.width).toBe(10)
+    expect(json.settings.height).toBe(10)
+    // The preserved step is what generateJson writes, not the
+    // board size: a deliberate divergence from v1, where
+    // setGridLength also set the step to the resize value.
     expect(json.settings.gridLength).toBe(3)
-    expect(json.points).toEqual([
-      [1, 0, 0],
-      [0, 1, 0],
-      [0, 0, 0],
-    ])
+    expect(json.points[0]?.slice(0, 2)).toEqual([1, 0])
+    expect(json.points[1]?.slice(0, 2)).toEqual([0, 1])
     // History restarts at the resized board: undo cannot cross it.
     editor.undo()
-    expect(editor.generateJson().settings.width).toBe(3)
+    expect(editor.generateJson().settings.width).toBe(10)
     expect(() => editor.setGridLength(1)).toThrowError(RangeError)
     expect(() => editor.setGridLength(2.5)).toThrowError(RangeError)
+    // A rejected resize leaves board and step in place.
+    expect(editor.generateJson().settings.width).toBe(10)
+    expect(editor.generateJson().settings.gridLength).toBe(3)
   })
 
   it('setGridStep changes only the step, keeping dimensions and drawing', () => {
