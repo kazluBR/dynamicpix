@@ -93,6 +93,7 @@ src/
   index.ts                 # single barrel: exports Nonogram, Editor and public types
   nonogram.ts              # Nonogram facade (game)
   editor.ts                # Editor facade (creation)
+  facade-session.ts        # internal shared facade wiring (model + history + renderer stub)
   core/                    # pure domain — NEVER imports DOM, Canvas, render, input or a11y
     types.ts               # all domain types
     model.ts               # in-memory state (Uint8Array)
@@ -117,6 +118,8 @@ src/
   legacy/                  # intact copy of v1, reference only — outside compilation
 tests/
   core/*.test.ts           # unit tests for the model (Vitest)
+  nonogram.test.ts         # Nonogram facade delegation tests
+  editor.test.ts           # Editor facade delegation tests
   render/*.test.ts         # renderer tests
   input/*.test.ts          # pure input translation tests
   e2e/*.spec.ts            # Playwright: play, edit, a11y, responsive, multi-instance

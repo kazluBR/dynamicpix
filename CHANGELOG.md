@@ -148,6 +148,32 @@ the editor is at 1.2.3.
   the grid, gesture ends, invalid geometry, command-to-move-action
   mapping, and the `InputHandler` contract);
   185 tests passing in total.
+- Thin facades (Task 3.4): `src/nonogram.ts` (`Nonogram`) and
+  `src/editor.ts` (`Editor`) with the public API from spec
+  section 2.4, delegating everything to the shared core through
+  the new internal `src/facade-session.ts` — the composed model +
+  history, palette selection state, zoom, the recording renderer
+  stub (real Canvas renderers arrive in Phases 4-5) and the
+  init / undo / redo / `getState` / `loadState` / `destroy`
+  plumbing exist exactly once instead of duplicated per facade.
+  The game validates against the solution (`check` / `solve`),
+  relays moves (`makeMove` / `undoMove`, never re-emitted, as in
+  v1) and reports locally originated moves via `onMove` plus the
+  preserved `receiveMove` CustomEvent; `onFinish` replaces the v1
+  `alert` and fires once per transition into the solved state.
+  The editor loads `points` as the drawing, resizes the square
+  grid preserving the overlap (`setGridLength`), replaces the
+  palette by index (`setPalette`) and generates the v1 puzzle JSON
+  (`generateJson`, reproducing the Mario fixture exactly);
+  `onChange` fires with the generated JSON after every change.
+  `src/index.ts` now exports `Nonogram`, `Editor`, their options
+  and the public types. Decisions and divergences are recorded
+  under Notes (Task 3.4).
+- 18 facade delegation tests in `tests/nonogram.test.ts` and
+  `tests/editor.test.ts` (init through the core, move relaying and
+  history, `receiveMove` emission contract, `onFinish`
+  transitions, `generateJson` v1 format, resize, palette,
+  `onChange`, lifecycle errors); 203 tests passing in total.
 
 ### Changed
 
@@ -335,6 +361,35 @@ the editor is at 1.2.3.
   facades, extraction will be proposed then. The v1 `check()`
   error count remains covered by `validateAll`'s structured
   report (Phase 1 decision).
+- Task 3.4 decisions and divergences (thin facades): the shared
+  wiring was extracted into the internal `src/facade-session.ts`
+  (composed model + history, palette selection, zoom, recording
+  renderer stub, lifecycle) instead of duplicated in both
+  facades — the extraction Task 3.1 deferred; spec section 2.2
+  lists only `nonogram.ts` / `editor.ts` at this layer, so the
+  extra internal file is a recorded divergence, justified by the
+  Phase 3 no-duplication gate (Task 3.5). `getState()` returns
+  the `PuzzleState` object from spec section 2.4 (with the real
+  `historyLength` from the composed `History`); the v1 string
+  form remains available as `serializeState` / `parseState` in
+  the core. `init` validates data through `parsePuzzle` and
+  throws typed errors (v1 trusted the JSON blindly), and facade
+  methods throw before `init` / after `destroy` instead of the
+  v1 silent no-ops. The `receiveMove` event is dispatched on the
+  instance container, not on `document` as in v1, so instances
+  stay isolated; `makeMove` / `undoMove` never re-emit, as in
+  v1, keeping move relaying loop-free — local emission is wired
+  to pointer input in Phase 4. `solve()` records a history state
+  (v1 did not), so undo crosses a solve. Editor `setGridLength`
+  rebuilds the fixed-dimension core model at the new square size
+  preserving the overlapping drawing and marks, restarts undo
+  history there (old-dimension snapshots cannot load back) and
+  throws `RangeError` on invalid values instead of the v1 silent
+  ignore. The v1 editor `maximize` / `minimize` are not
+  implemented: spec section 2.4 lists zoom only on `Nonogram`,
+  where they exist as deprecated wrappers over `setZoom`
+  (factor steps of `value / 20`, the v1 default cell size, one
+  redraw instead of the O(grid) attribute rewrite).
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 
