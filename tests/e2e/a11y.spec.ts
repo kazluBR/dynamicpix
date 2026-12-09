@@ -1,8 +1,9 @@
 // E2E tests for keyboard input (Task 6.2) in a real browser
 // against tests/e2e/harness.html: navigating, painting, marking,
 // undo/redo and color cycling from the keyboard alone, in both
-// the nonogram and the editor. The ARIA layer tests join this
-// file in Task 6.3.
+// the nonogram and the editor — including holding Space/Enter/X
+// like the mouse button (preview while held, commit on release).
+// The ARIA layer tests join this file in Task 6.3.
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -183,5 +184,65 @@ test.describe('keyboard input', () => {
     expect(state.cells[3]).toBe(1)
     const json = await page.evaluate(() => window.harness.editorJson())
     expect(json.points[0]).toEqual([0, 1, 2, 1, 0])
+  })
+
+  test('holding Space previews like the mouse button and commits on release', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(5))
+    await page.locator('#board canvas').focus()
+    const nav = navigator(page)
+    await nav.moveTo(0, 1)
+    await page.keyboard.down(' ')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    // Preview is visible on the canvas but the model is untouched.
+    expect(await page.evaluate(() => window.harness.cellPixel(2, 1))).toEqual(BLACK)
+    let state = await page.evaluate(() => window.harness.getState())
+    expect([...state.cells].every((cell) => cell === 0)).toBe(true)
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toEqual([])
+    // Backtracking shrinks the preview, like dragging back.
+    await page.keyboard.press('ArrowLeft')
+    expect(await page.evaluate(() => window.harness.cellPixel(2, 1))).toEqual(WHITE)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.up(' ')
+    // One commit: the whole segment, one move, one history entry.
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells.slice(5, 10)).toEqual([1, 1, 1, 0, 0])
+    const moves = await page.evaluate(() => window.harness.receivedMoves())
+    expect(moves).toHaveLength(1)
+    expect(moves[0]?.squares).toHaveLength(3)
+    await page.keyboard.press('Control+z')
+    state = await page.evaluate(() => window.harness.getState())
+    expect([...state.cells].every((cell) => cell === 0)).toBe(true)
+  })
+
+  test('holding X marks a segment on release; losing focus cancels the preview', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(5))
+    await page.locator('#board canvas').focus()
+    await page.keyboard.down('x')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    let state = await page.evaluate(() => window.harness.getState())
+    expect([...state.marks].every((mark) => !mark)).toBe(true)
+    await page.keyboard.up('x')
+    state = await page.evaluate(() => window.harness.getState())
+    expect([state.marks[0], state.marks[5], state.marks[10]]).toEqual([true, true, true])
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toHaveLength(1)
+    // Hold Space, then focus leaves mid-gesture: preview discarded.
+    await page.keyboard.down(' ')
+    await page.keyboard.press('ArrowRight')
+    expect(await page.evaluate(() => window.harness.cellPixel(1, 2))).toEqual(BLACK)
+    await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null
+      active?.blur()
+    })
+    expect(await page.evaluate(() => window.harness.cellPixel(1, 2))).toEqual(WHITE)
+    await page.keyboard.up(' ')
+    state = await page.evaluate(() => window.harness.getState())
+    expect([...state.cells].every((cell) => cell === 0)).toBe(true)
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toHaveLength(1)
   })
 })

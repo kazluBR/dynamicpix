@@ -204,9 +204,11 @@ export class Nonogram {
 
   /**
    * Wires keyboard input (Task 6.2): arrows move the cell focus
-   * (highlight, calculated values and focus ring follow), Space/
-   * Enter paints and X marks through the same commit path as a
-   * pointer drag, C / Shift+C cycles the color, Ctrl+Z undoes
+   * (highlight, calculated values and focus ring follow), holding
+   * Space/Enter paints and holding X marks — preview while held,
+   * arrows extend it, release commits through the same gesture
+   * path as a pointer drag — C / Shift+C cycles the color,
+   * Ctrl+Z undoes
    * and Ctrl+Shift+Z / Ctrl+Y redoes. Keys only act while focus
    * is inside this instance's container.
    */
@@ -225,8 +227,10 @@ export class Nonogram {
         renderer.setHighlight(cell)
         renderer.setKeyboardFocus(cell)
       },
-      onPaint: (cell): void => this.applyKeyboardCommand('paint', cell),
-      onMark: (cell): void => this.applyKeyboardCommand('mark', cell),
+      onGestureStart: (kind, cell): boolean => this.startKeyboardGesture(kind, cell),
+      onGestureMove: (cell): void => this.moveKeyboardGesture(cell),
+      onGestureEnd: (): void => this.finishLocalGesture(),
+      onGestureCancel: (): void => this.cancelLocalGesture(),
       onUndo: (): void => this.undo(),
       onRedo: (): void => this.redo(),
       onCycleColor: (direction): void => this.cycleSelectedColor(direction),
@@ -236,16 +240,31 @@ export class Nonogram {
   }
 
   /**
-   * Commits one keyboard paint/mark as a single-cell gesture, so
-   * toggle semantics, history, move emission and the finish
-   * check are exactly the pointer path's. Ignored mid-drag.
+   * Starts a held keyboard paint/mark gesture: the preview shows
+   * exactly as with the mouse button held, and only the key
+   * release commits (Task 6.2 usability follow-up). Returns
+   * false mid-pointer-drag or on a frozen/solved board, so the
+   * key owns no gesture.
    */
-  private applyKeyboardCommand(kind: 'paint' | 'mark', cell: { i: number; j: number }): void {
+  private startKeyboardGesture(kind: 'paint' | 'mark', cell: { i: number; j: number }): boolean {
     if (this.gesture !== null) {
-      return
+      return false
     }
     this.applyLocalCommand({ kind, cell, color: this.session.selectedColor })
-    this.finishLocalGesture()
+    if (this.gesture === null) {
+      return false
+    }
+    this.drawDirtyBands()
+    return true
+  }
+
+  /** Extends the held keyboard gesture preview to the focused cell. */
+  private moveKeyboardGesture(cell: { i: number; j: number }): void {
+    if (this.gesture === null) {
+      return
+    }
+    this.applyLocalCommand({ kind: 'drag', cell, color: this.session.selectedColor })
+    this.drawDirtyBands()
   }
 
   /** Detaches pointer/keyboard input and removes palette/zoom controls. */
@@ -358,10 +377,16 @@ export class Nonogram {
    */
   private finishLocalGesture(): void {
     const gesture = this.gesture
-    this.gesture = null
     if (gesture === null) {
       return
     }
+    if (this.session.requireModel().isFrozen || this.wasValid) {
+      // Frozen (or solved) mid-gesture: discard the preview
+      // instead of committing, like a canceled drag.
+      this.cancelLocalGesture()
+      return
+    }
+    this.gesture = null
     const bands = gesture.previewBands()
     const moves = gesture.commit(this.session.requireModel(), this.session.selectedColor)
     this.renderer?.setPreview([])

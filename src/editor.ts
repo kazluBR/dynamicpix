@@ -229,9 +229,10 @@ export class Editor {
 
   /**
    * Wires keyboard input (Task 6.2): arrows move the cell focus
-   * (highlight, calculated values and focus ring follow), Space/
-   * Enter paints through the same commit path as a pointer drag,
-   * C / Shift+C cycles the color, Ctrl+Z undoes and
+   * (highlight, calculated values and focus ring follow), holding
+   * Space/Enter paints — preview while held, arrows extend it,
+   * release commits through the same gesture path as a pointer
+   * drag — C / Shift+C cycles the color, Ctrl+Z undoes and
    * Ctrl+Shift+Z / Ctrl+Y redoes. The editor has no mark layer,
    * so X is ignored, like the right button. Keys only act while
    * focus is inside this instance's container.
@@ -247,8 +248,10 @@ export class Editor {
         renderer.setHighlight(cell)
         renderer.setKeyboardFocus(cell)
       },
-      onPaint: (cell): void => this.applyKeyboardCommand(cell),
-      onMark: (): void => undefined,
+      onGestureStart: (_kind, cell): boolean => this.startKeyboardGesture(cell),
+      onGestureMove: (cell): void => this.moveKeyboardGesture(cell),
+      onGestureEnd: (): void => this.finishLocalGesture(),
+      onGestureCancel: (): void => this.cancelLocalGesture(),
       onUndo: (): void => this.undo(),
       onRedo: (): void => this.redo(),
       onCycleColor: (direction): void => this.cycleSelectedColor(direction),
@@ -258,16 +261,29 @@ export class Editor {
   }
 
   /**
-   * Commits one keyboard paint as a single-cell gesture, so
-   * toggle semantics, history and the change notification are
-   * exactly the pointer path's. Ignored mid-drag.
+   * Starts a held keyboard paint gesture: the preview shows
+   * exactly as with the mouse button held, and only the key
+   * release commits (Task 6.2 usability follow-up). Returns
+   * false mid-pointer-drag, so the key owns no gesture. The
+   * editor has no mark layer; the handler never starts a mark
+   * gesture here (`allowMark: false`).
    */
-  private applyKeyboardCommand(cell: { i: number; j: number }): void {
+  private startKeyboardGesture(cell: { i: number; j: number }): boolean {
     if (this.gesture !== null) {
-      return
+      return false
     }
     this.applyLocalCommand({ kind: 'paint', cell, color: this.session.selectedColor })
-    this.finishLocalGesture()
+    this.drawDirtyBands()
+    return true
+  }
+
+  /** Extends the held keyboard gesture preview to the focused cell. */
+  private moveKeyboardGesture(cell: { i: number; j: number }): void {
+    if (this.gesture === null) {
+      return
+    }
+    this.applyLocalCommand({ kind: 'drag', cell, color: this.session.selectedColor })
+    this.drawDirtyBands()
   }
 
   /** Detaches pointer/keyboard input and removes palette/control buttons. */
@@ -349,10 +365,16 @@ export class Editor {
    */
   private finishLocalGesture(): void {
     const gesture = this.gesture
-    this.gesture = null
     if (gesture === null) {
       return
     }
+    if (this.session.requireModel().isFrozen) {
+      // Frozen mid-gesture: discard the preview instead of
+      // committing, like a canceled drag.
+      this.cancelLocalGesture()
+      return
+    }
+    this.gesture = null
     const bands = gesture.previewBands()
     const moves = gesture.commit(this.session.requireModel(), this.session.selectedColor)
     this.renderer?.setPreview([])

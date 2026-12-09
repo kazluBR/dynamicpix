@@ -119,10 +119,14 @@ interface Harness {
   focusChanges: (CellPosition | null)[]
   paints: CellPosition[]
   marks: CellPosition[]
+  gestureMoves: CellPosition[]
+  gestureEnds: () => number
+  gestureCancels: () => number
   cycles: number[]
   undos: () => number
   redos: () => number
   key: (keyName: string, init?: Partial<KeyboardInputSnapshot>, target?: FakeElement) => Event
+  keyUp: (keyName: string, init?: Partial<KeyboardInputSnapshot>, target?: FakeElement) => Event
 }
 
 function setup(options: { enabled?: boolean; allowMark?: boolean } = {}): Harness {
@@ -132,6 +136,9 @@ function setup(options: { enabled?: boolean; allowMark?: boolean } = {}): Harnes
   const focusChanges: (CellPosition | null)[] = []
   const paints: CellPosition[] = []
   const marks: CellPosition[] = []
+  const gestureMoves: CellPosition[] = []
+  let gestureEnds = 0
+  let gestureCancels = 0
   const cycles: number[] = []
   let undos = 0
   let redos = 0
@@ -142,11 +149,22 @@ function setup(options: { enabled?: boolean; allowMark?: boolean } = {}): Harnes
     onFocusChange: (cell): void => {
       focusChanges.push(cell)
     },
-    onPaint: (cell): void => {
-      paints.push(cell)
+    onGestureStart: (kind, cell): boolean => {
+      if (kind === 'paint') {
+        paints.push(cell)
+      } else {
+        marks.push(cell)
+      }
+      return true
     },
-    onMark: (cell): void => {
-      marks.push(cell)
+    onGestureMove: (cell): void => {
+      gestureMoves.push(cell)
+    },
+    onGestureEnd: (): void => {
+      gestureEnds++
+    },
+    onGestureCancel: (): void => {
+      gestureCancels++
     },
     onUndo: (): void => {
       undos++
@@ -159,12 +177,13 @@ function setup(options: { enabled?: boolean; allowMark?: boolean } = {}): Harnes
     },
   })
   handler.attach(container as unknown as HTMLElement, canvas as unknown as HTMLCanvasElement)
-  const key = (
+  const dispatchKey = (
+    type: 'keydown' | 'keyup',
     keyName: string,
-    init: Partial<KeyboardInputSnapshot> = {},
-    target: FakeElement = canvas,
+    init: Partial<KeyboardInputSnapshot>,
+    target: FakeElement,
   ): Event => {
-    const event = new Event('keydown', { cancelable: true })
+    const event = new Event(type, { cancelable: true })
     Object.assign(event, {
       key: keyName,
       ctrlKey: false,
@@ -178,6 +197,16 @@ function setup(options: { enabled?: boolean; allowMark?: boolean } = {}): Harnes
     container.dispatchEvent(event)
     return event
   }
+  const key = (
+    keyName: string,
+    init: Partial<KeyboardInputSnapshot> = {},
+    target: FakeElement = canvas,
+  ): Event => dispatchKey('keydown', keyName, init, target)
+  const keyUp = (
+    keyName: string,
+    init: Partial<KeyboardInputSnapshot> = {},
+    target: FakeElement = canvas,
+  ): Event => dispatchKey('keyup', keyName, init, target)
   return {
     container,
     canvas,
@@ -185,10 +214,14 @@ function setup(options: { enabled?: boolean; allowMark?: boolean } = {}): Harnes
     focusChanges,
     paints,
     marks,
+    gestureMoves,
+    gestureEnds: (): number => gestureEnds,
+    gestureCancels: (): number => gestureCancels,
     cycles,
     undos: (): number => undos,
     redos: (): number => redos,
     key,
+    keyUp,
   }
 }
 
@@ -222,7 +255,9 @@ describe('KeyboardHandler', () => {
     const h = setup()
     h.key('ArrowRight')
     h.key(' ')
+    h.keyUp(' ')
     h.key('x')
+    h.keyUp('x')
     h.key('c')
     h.key('C', { shiftKey: true })
     h.key('z', { ctrlKey: true })
@@ -230,6 +265,7 @@ describe('KeyboardHandler', () => {
     h.key('y', { ctrlKey: true })
     expect(h.paints).toEqual([{ i: 1, j: 0 }])
     expect(h.marks).toEqual([{ i: 1, j: 0 }])
+    expect(h.gestureEnds()).toBe(2)
     expect(h.cycles).toEqual([1, -1])
     expect(h.undos()).toBe(1)
     expect(h.redos()).toBe(2)
@@ -253,17 +289,23 @@ describe('KeyboardHandler', () => {
     h.key('x')
     h.key('z', { ctrlKey: true })
     expect(h.handler.getFocusCell()).toEqual({ i: 1, j: 0 })
+    h.keyUp(' ')
+    h.keyUp('x')
     expect(h.paints).toEqual([])
     expect(h.marks).toEqual([])
+    expect(h.gestureEnds()).toBe(0)
     expect(h.undos()).toBe(1)
   })
 
   it('ignores the mark key when marks are not allowed (editor)', () => {
     const h = setup({ allowMark: false })
     h.key('x')
+    h.keyUp('x')
     h.key(' ')
+    h.keyUp(' ')
     expect(h.marks).toEqual([])
     expect(h.paints).toEqual([{ i: 0, j: 0 }])
+    expect(h.gestureEnds()).toBe(1)
   })
 
   it('shows focus on keyboard focus-in and clears it when focus leaves', () => {
@@ -316,5 +358,73 @@ describe('KeyboardHandler', () => {
     expect(h.handler.getFocusCell()).toEqual({ i: 1, j: 0 })
     expect(h.paints).toEqual([])
     expect(h.container.style.outline).toBe('')
+  })
+
+  it('holds Space like the mouse button: preview extends, release commits once', () => {
+    const h = setup()
+    h.key(' ')
+    // Auto-repeat and the other gesture keys are ignored while held.
+    h.key(' ', { repeat: true })
+    h.key('Enter')
+    h.key('x')
+    // Undo and color cycling do not fire mid-gesture either.
+    h.key('z', { ctrlKey: true })
+    h.key('c')
+    h.key('ArrowRight')
+    h.key('ArrowRight')
+    h.key('ArrowLeft')
+    expect(h.paints).toEqual([{ i: 0, j: 0 }])
+    expect(h.marks).toEqual([])
+    expect(h.gestureMoves).toEqual([
+      { i: 1, j: 0 },
+      { i: 2, j: 0 },
+      { i: 1, j: 0 },
+    ])
+    expect(h.gestureEnds()).toBe(0)
+    expect(h.undos()).toBe(0)
+    expect(h.cycles).toEqual([])
+    // Releasing a non-owning key commits nothing.
+    h.keyUp('Enter')
+    h.keyUp('x')
+    expect(h.gestureEnds()).toBe(0)
+    h.keyUp(' ')
+    expect(h.gestureEnds()).toBe(1)
+    // A second release does not commit twice.
+    h.keyUp(' ')
+    expect(h.gestureEnds()).toBe(1)
+  })
+
+  it('holds X for marking, matching release even after Shift is let go', () => {
+    const h = setup()
+    h.key('X', { shiftKey: true })
+    h.key('ArrowDown')
+    h.key(' ')
+    expect(h.marks).toEqual([{ i: 0, j: 0 }])
+    expect(h.paints).toEqual([])
+    expect(h.gestureMoves).toEqual([{ i: 0, j: 1 }])
+    h.keyUp('x')
+    expect(h.gestureEnds()).toBe(1)
+  })
+
+  it('cancels a held gesture when focus leaves the board', () => {
+    const h = setup()
+    h.key(' ')
+    h.key('ArrowRight')
+    const outside = new Event('focusout')
+    Object.assign(outside, { relatedTarget: null })
+    h.container.dispatchEvent(outside)
+    expect(h.gestureCancels()).toBe(1)
+    expect(h.gestureEnds()).toBe(0)
+    // The later release lands nowhere and commits nothing.
+    h.keyUp(' ')
+    expect(h.gestureEnds()).toBe(0)
+  })
+
+  it('cancels a held gesture on detach', () => {
+    const h = setup()
+    h.key('x')
+    h.handler.detach()
+    expect(h.gestureCancels()).toBe(1)
+    expect(h.gestureEnds()).toBe(0)
   })
 })

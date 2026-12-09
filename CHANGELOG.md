@@ -612,24 +612,36 @@ the editor is at 1.2.3.
   AGENTS.md. The handler attaches to the instance container and
   only acts when the event target is the container or its canvas,
   so there are no global shortcuts and buttons inside the
-  container keep native Space/Enter activation; holding
-  Space/Enter/X does not repeat the toggle. Keyboard paint/mark
-  commits as a single-cell gesture through the exact pointer
-  path — same toggle semantics, one history entry per action,
+  container keep native Space/Enter activation. Holding
+  Space/Enter/X behaves like holding the mouse button (usability
+  follow-up after local testing by Lucas): the keydown starts
+  the same drag preview, arrow keys extend it as a straight
+  segment (backtracking shrinks it, diagonal previews only the
+  origin), auto-repeat is ignored, the first key pressed owns
+  the gesture (pressing Enter or X while Space is held does
+  nothing, and only releasing the owning key commits), and
+  losing focus, detaching, or freezing mid-hold discards the
+  preview without committing. Keyboard paint/mark commits
+  through the exact pointer gesture path — same toggle
+  semantics, one history entry per gesture,
   same `onMove`/`onChange`/`onFinish`, frozen or solved boards
   ignore painting while navigation and undo keep working. The
   highlight/focus state and band redraws shared by both board
   renderers moved into the `CanvasRenderer` base. Focus changes
   are reported through one callback, the extension point the
   Task 6.3 ARIA layer announces from; no ARIA yet. Tests: unit
-  tests grow from 285 to 298 (pure key translation; handler
+  tests grow from 285 to 302 (pure key translation; handler
   navigation/clamping, target scoping, disabled and no-mark
-  modes, focus show/hide, hover sync, detach); E2E grows from 42
-  to 46 (`tests/e2e/a11y.spec.ts`: a 5x5 puzzle completed with
-  the keyboard alone, navigate/paint/mark/undo/redo with focus
-  ring and calculated values following, keys inert while focus
-  is outside the instance, editor paint/color-cycle/undo with X
-  ignored).
+  modes, focus show/hide, hover sync, detach, and the
+  hold/release gesture cycle: extension, key ownership,
+  cancel on focus loss and detach); E2E grows from 42 to 48
+  (`tests/e2e/a11y.spec.ts`: a 5x5 puzzle completed with the
+  keyboard alone, navigate/paint/mark/undo/redo with focus ring
+  and calculated values following, keys inert while focus is
+  outside the instance, editor paint/color-cycle/undo with X
+  ignored, holding Space/X previewing without touching the
+  model and committing one segment on release, focus loss
+  mid-hold discarding the preview).
 
 ### Changed
 

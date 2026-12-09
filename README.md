@@ -42,12 +42,16 @@ Tab to the board canvas (or click it), then:
 | Key                       | Action                                     |
 | ------------------------- | ------------------------------------------ |
 | Arrow keys                | Move the cell focus                        |
-| `Space` / `Enter`         | Paint the focused cell (again to erase)    |
-| `X`                       | Mark / unmark the focused cell (game only) |
+| `Space` / `Enter` (hold)  | Paint, like holding the mouse button       |
+| `X` (hold)                | Mark / unmark (game only)                  |
 | `C` / `Shift+C`           | Next / previous paint color                |
 | `Ctrl+Z` (`Cmd+Z`)        | Undo                                       |
 | `Ctrl+Shift+Z` / `Ctrl+Y` | Redo                                       |
 
+Holding `Space`/`Enter` or `X` behaves like holding the mouse
+button: a preview follows the arrow keys as a straight segment
+(backtracking shrinks it) and only releasing the key commits, as
+one history entry. Losing focus mid-hold discards the preview.
 The focused cell shows a ring, and the row/column highlight and
 calculated values follow it like they follow the mouse. Keys only
 act while focus is inside the instance container, so they never

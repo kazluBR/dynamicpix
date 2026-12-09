@@ -1,8 +1,11 @@
 // src/input/keyboard.ts — keyboard input (Task 6.2).
 //
 // Lets the player play and the author edit without a pointer:
-// arrow keys move a visible cell focus, Space/Enter paints, X
-// marks, C / Shift+C cycles the selected color (moved here from
+// arrow keys move a visible cell focus, holding Space/Enter
+// paints and holding X marks — preview while held, commit on
+// release, exactly like holding the mouse button (Task 6.2
+// usability follow-up) — C / Shift+C cycles the selected color
+// (moved here from
 // the pointer handler, which owned it since Task 4.3), Ctrl+Z
 // undoes and Ctrl+Shift+Z / Ctrl+Y redoes. The keys are documented
 // in README.md and AGENTS.md.
@@ -44,12 +47,12 @@ export interface KeyboardMoveCommand {
   readonly dj: -1 | 0 | 1
 }
 
-/** Paint (or toggle-erase) the focused cell. */
+/** Start a paint (or toggle-erase) gesture at the focused cell. */
 export interface KeyboardPaintCommand {
   readonly kind: 'paint'
 }
 
-/** Mark (or unmark) the focused cell. */
+/** Start a mark (or unmark) gesture at the focused cell. */
 export interface KeyboardMarkCommand {
   readonly kind: 'mark'
 }
@@ -84,8 +87,10 @@ export type KeyboardCommand =
  * `null` when the key is not ours: unmapped keys, Alt combinations
  * (host/browser shortcuts) and Ctrl/Meta combinations other than
  * undo/redo pass through untouched. Holding Space, Enter or X
- * does not repeat paint/mark — one press, one toggle — while
- * arrows and undo/redo repeat like in any editor.
+ * does not repeat paint/mark — auto-repeat keydowns are ignored,
+ * the gesture starts on the first keydown and commits on the
+ * matching keyup — while arrows and undo/redo repeat like in
+ * any editor.
  */
 export function translateKeyboardInput(input: KeyboardInputSnapshot): KeyboardCommand | null {
   if (input.altKey) {
@@ -147,10 +152,24 @@ export interface KeyboardHandlerOptions {
    * announces it through the ARIA layer.
    */
   readonly onFocusChange: (cell: CellPosition | null) => void
-  /** Paints the focused cell through the facade commit path. */
-  readonly onPaint: (cell: CellPosition) => void
-  /** Marks the focused cell through the facade commit path. */
-  readonly onMark: (cell: CellPosition) => void
+  /**
+   * Starts a paint/mark preview gesture at the focused cell
+   * through the facade's pointer gesture path. Returns false
+   * when the gesture cannot start (a pointer drag is already in
+   * progress, the board is frozen or solved); the key then owns
+   * no gesture and its release commits nothing.
+   */
+  readonly onGestureStart: (kind: 'paint' | 'mark', cell: CellPosition) => boolean
+  /** Moves the held gesture's preview endpoint to the focused cell. */
+  readonly onGestureMove: (cell: CellPosition) => void
+  /** Commits the held gesture (the owning key was released). */
+  readonly onGestureEnd: () => void
+  /**
+   * Discards the held gesture without committing (focus left the
+   * board mid-gesture, detach) — the keyboard mirror of
+   * `pointercancel` / lost pointer capture.
+   */
+  readonly onGestureCancel: () => void
   readonly onUndo: () => void
   readonly onRedo: () => void
   /** Reports the C color-cycle key: 1 for next, -1 for previous. */
@@ -179,6 +198,14 @@ export class KeyboardHandler {
   private focusCell: CellPosition = { i: 0, j: 0 }
   /** Whether the focus ring is currently shown. */
   private focusVisible = false
+  /**
+   * The key currently holding a paint/mark gesture, normalized
+   * (`' '`, `'Enter'` or `'x'`), or null. The first key pressed
+   * owns the gesture: pressing the other paint key or X while
+   * one is held is ignored, and only releasing the owning key
+   * commits — releasing any other key never commits twice.
+   */
+  private heldKey: string | null = null
 
   constructor(options: KeyboardHandlerOptions) {
     this.options = options
@@ -205,6 +232,7 @@ export class KeyboardHandler {
       container.tabIndex = -1
     }
     container.addEventListener('keydown', (event) => this.onKeyDown(event), { signal })
+    container.addEventListener('keyup', (event) => this.onKeyUp(event), { signal })
     container.addEventListener('focusin', (event) => this.onFocusIn(event), { signal })
     container.addEventListener('focusout', (event) => this.onFocusOut(event), { signal })
   }
@@ -216,6 +244,7 @@ export class KeyboardHandler {
     }
     this.controller?.abort()
     this.controller = null
+    this.cancelGesture()
     this.hideFocus()
     if (this.previousTabIndex !== null) {
       container.tabIndex = this.previousTabIndex
@@ -233,6 +262,11 @@ export class KeyboardHandler {
    * keyboard is used again.
    */
   syncFocus(cell: CellPosition | null): void {
+    if (this.heldKey !== null) {
+      // A keyboard gesture is being held: hover must not move the
+      // focus (and with it the next arrow) away from the preview.
+      return
+    }
     if (cell !== null) {
       this.focusCell = cell
     }
@@ -271,32 +305,78 @@ export class KeyboardHandler {
           j: Math.min(Math.max(cell.j + command.dj, 0), Math.max(rows - 1, 0)),
         }
         this.showFocus()
+        if (this.heldKey !== null) {
+          // Arrows while holding Space/Enter/X extend the preview
+          // segment from its origin, like dragging the mouse.
+          this.options.onGestureMove(this.clampedFocusCell())
+        }
         return
       }
       case 'paint':
+      case 'mark': {
         this.showFocus()
-        if (this.options.isEnabled?.() !== false) {
-          this.options.onPaint(this.clampedFocusCell())
+        if (this.heldKey !== null) {
+          // A gesture is already held by another key (Space held,
+          // Enter or X pressed): the first key owns it.
+          return
+        }
+        if (command.kind === 'mark' && this.options.allowMark === false) {
+          return
+        }
+        if (this.options.isEnabled?.() === false) {
+          return
+        }
+        if (this.options.onGestureStart(command.kind, this.clampedFocusCell())) {
+          this.heldKey = normalizeGestureKey(event.key)
         }
         return
-      case 'mark':
-        this.showFocus()
-        if (this.options.allowMark !== false && this.options.isEnabled?.() !== false) {
-          this.options.onMark(this.clampedFocusCell())
-        }
-        return
+      }
       case 'cycleColor':
-        this.options.onCycleColor(command.direction)
+        if (this.heldKey === null) {
+          this.options.onCycleColor(command.direction)
+        }
         return
       case 'undo':
-        this.options.onUndo()
+        if (this.heldKey === null) {
+          this.options.onUndo()
+        }
         return
       case 'redo':
-        this.options.onRedo()
+        if (this.heldKey === null) {
+          this.options.onRedo()
+        }
         return
       default:
         assertNever(command)
     }
+  }
+
+  private onKeyUp(event: KeyboardEvent): void {
+    if (!this.isBoardTarget(event.target)) {
+      return
+    }
+    const key = normalizeGestureKey(event.key)
+    if (key === null) {
+      return
+    }
+    // Ours: keep Space release from scrolling or activating.
+    event.preventDefault()
+    if (key !== this.heldKey) {
+      // Releasing a key that does not own the gesture (Enter
+      // released while Space is held, say) commits nothing.
+      return
+    }
+    this.heldKey = null
+    this.options.onGestureEnd()
+  }
+
+  /** Discards a held gesture without committing, if any. */
+  private cancelGesture(): void {
+    if (this.heldKey === null) {
+      return
+    }
+    this.heldKey = null
+    this.options.onGestureCancel()
   }
 
   private onFocusIn(event: FocusEvent): void {
@@ -316,9 +396,15 @@ export class KeyboardHandler {
     const next = event.relatedTarget
     if (next !== null && this.container?.contains(next as Node) === true) {
       // Focus moved inside the instance (a palette button, say):
-      // the board focus stays where it was.
+      // the board focus stays where it was. A held gesture still
+      // cancels — its keyup would land on the button, not here,
+      // so the preview could never commit.
+      if (!this.isBoardTarget(next)) {
+        this.cancelGesture()
+      }
       return
     }
+    this.cancelGesture()
     this.hideFocus()
   }
 
@@ -379,4 +465,20 @@ export class KeyboardHandler {
       j: Math.min(Math.max(this.focusCell.j, 0), Math.max(rows - 1, 0)),
     }
   }
+}
+
+/**
+ * Normalizes a gesture key for hold/release matching: Space and
+ * Enter stay distinct (each owns its own gesture), X folds case
+ * so releasing Shift before X still matches the press. Other
+ * keys return null.
+ */
+function normalizeGestureKey(key: string): string | null {
+  if (key === ' ' || key === 'Enter') {
+    return key
+  }
+  if (key === 'x' || key === 'X') {
+    return 'x'
+  }
+  return null
 }
