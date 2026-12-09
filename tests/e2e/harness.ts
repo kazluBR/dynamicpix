@@ -1,4 +1,4 @@
-// E2E harness page (Tasks 4.2-4.3): exposes the Nonogram facade and a
+// E2E harness page (Tasks 4.2-4.4): exposes the Nonogram facade and a
 // deterministic puzzle generator on `window` so Playwright can drive
 // the real Canvas renderer in a real browser. Test-only code; it is
 // never part of the published library.
@@ -27,6 +27,10 @@ interface Harness {
   finishCount(): number
   freeze(): void
   unfreeze(): void
+  setZoom(factor: number): void
+  getZoom(): number
+  maximize(value: number): void
+  minimize(value: number): void
   destroy(): void
   canvasSize(): { width: number; height: number; cssWidth: number; cssHeight: number }
   cellCenter(i: number, j: number): { x: number; y: number }
@@ -209,6 +213,18 @@ const harness: Harness = {
   },
   unfreeze() {
     requireGame().unfreeze()
+  },
+  setZoom(factor) {
+    requireGame().setZoom(factor)
+  },
+  getZoom() {
+    return requireGame().getZoom()
+  },
+  maximize(value) {
+    requireGame().maximize(value)
+  },
+  minimize(value) {
+    requireGame().minimize(value)
   },
   destroy() {
     game?.destroy()
