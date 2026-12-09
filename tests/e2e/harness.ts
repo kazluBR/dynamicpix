@@ -1,0 +1,225 @@
+// E2E harness page (Task 4.2): exposes the Nonogram facade and a
+// deterministic puzzle generator on `window` so Playwright can drive
+// the real Canvas renderer in a real browser. Test-only code; it is
+// never part of the published library.
+import { computeClues } from '../../src/core/clues.js'
+import { toCellIndex } from '../../src/core/parse.js'
+import type { CellIndex, Move, PuzzleJson, PuzzleState } from '../../src/core/types.js'
+import { Nonogram } from '../../src/nonogram.js'
+import marioFixtureText from '../fixtures/mario.json?raw'
+
+interface Harness {
+  create(size: number, showErrorsImmediately?: boolean): void
+  createSecond(size: number): void
+  loadMario(): void
+  paint(i: number, j: number): void
+  mark(i: number, j: number): void
+  undo(): void
+  redo(): void
+  solve(): void
+  checkResult(): string
+  getState(): PuzzleState
+  loadState(state: PuzzleState): void
+  makeMove(move: Move): void
+  relayToSecond(move: Move): void
+  secondState(): PuzzleState
+  receivedMoves(): Move[]
+  canvasSize(): { width: number; height: number; cssWidth: number; cssHeight: number }
+  cellCenter(i: number, j: number): { x: number; y: number }
+  cellBorder(i: number, j: number): { x: number; y: number }
+  pixelAt(x: number, y: number): number[]
+  cellPixel(i: number, j: number): number[]
+}
+
+/** Deterministic two-color pattern with varied run lengths. */
+function generatedPuzzle(size: number): PuzzleJson {
+  const points: number[][] = []
+  const pointsAsIndex: CellIndex[][] = []
+  for (let j = 0; j < size; j++) {
+    const row: number[] = []
+    const rowAsIndex: CellIndex[] = []
+    for (let i = 0; i < size; i++) {
+      const value = (Math.floor(i / 2) + Math.floor(j / 3)) % 2 === 0 ? 1 : 0
+      row.push(value)
+      rowAsIndex.push(toCellIndex(value, 2))
+    }
+    points.push(row)
+    pointsAsIndex.push(rowAsIndex)
+  }
+  const clues = computeClues(pointsAsIndex)
+  const maxClues = (rows: readonly (readonly unknown[])[]): number =>
+    Math.max(1, ...rows.map((row) => row.length))
+  return {
+    colors: ['#ffffff', '#000000'],
+    settings: {
+      width: size,
+      height: size,
+      gridLength: 5,
+      horizontalNumbersLength: maxClues(clues.horizontal),
+      verticalNumbersLength: maxClues(clues.vertical),
+    },
+    points,
+    horizontalNumbers: clues.horizontal.map((row) => [...row]),
+    verticalNumbers: clues.vertical.map((row) => [...row]),
+  }
+}
+
+function requireElement(id: string): HTMLElement {
+  const element = document.getElementById(id)
+  if (element === null) {
+    throw new Error(`harness container #${id} missing`)
+  }
+  return element
+}
+
+const container = requireElement('board')
+const container2 = requireElement('board2')
+
+let game: Nonogram | null = null
+let second: Nonogram | null = null
+let puzzle: PuzzleJson | null = null
+const received: Move[] = []
+container.addEventListener('receiveMove', (event) => {
+  received.push((event as CustomEvent<Move>).detail)
+})
+
+function requireGame(): Nonogram {
+  if (game === null) {
+    throw new Error('harness game not created')
+  }
+  return game
+}
+
+function canvas(): HTMLCanvasElement {
+  const element = container.querySelector('canvas')
+  if (element === null) {
+    throw new Error('renderer canvas missing')
+  }
+  return element
+}
+
+function geometry(): { cell: number; offsetX: number; offsetY: number } {
+  if (puzzle === null) {
+    throw new Error('harness puzzle not created')
+  }
+  const element = canvas()
+  const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width
+  const cell = element.clientWidth / totalColumns
+  return {
+    cell,
+    offsetX: puzzle.settings.horizontalNumbersLength * cell,
+    offsetY: puzzle.settings.verticalNumbersLength * cell,
+  }
+}
+
+const harness: Harness = {
+  create(size, showErrorsImmediately = false) {
+    game?.destroy()
+    received.length = 0
+    puzzle = generatedPuzzle(size)
+    game = new Nonogram({ container, showErrorsImmediately })
+    game.init(puzzle)
+  },
+  createSecond(size) {
+    second?.destroy()
+    second = new Nonogram({ container: container2 })
+    second.init(generatedPuzzle(size))
+  },
+  loadMario() {
+    game?.destroy()
+    received.length = 0
+    puzzle = JSON.parse(marioFixtureText) as PuzzleJson
+    game = new Nonogram({ container, showErrorsImmediately: true })
+    game.init(puzzle)
+  },
+  paint(i, j) {
+    requireGame().makeMove({
+      action: 'PAINT',
+      color: toCellIndex(1, 2),
+      squares: [{ i, j, previousColor: toCellIndex(0, 2) }],
+    })
+  },
+  mark(i, j) {
+    requireGame().makeMove({
+      action: 'MARK',
+      color: toCellIndex(0, 2),
+      squares: [{ i, j, previousColor: toCellIndex(0, 2) }],
+    })
+  },
+  undo() {
+    requireGame().undo()
+  },
+  redo() {
+    requireGame().redo()
+  },
+  solve() {
+    requireGame().solve()
+  },
+  checkResult() {
+    return requireGame().check().result
+  },
+  getState() {
+    return requireGame().getState()
+  },
+  loadState(state) {
+    requireGame().loadState(state)
+  },
+  makeMove(move) {
+    requireGame().makeMove(move)
+  },
+  relayToSecond(move) {
+    if (second === null) {
+      throw new Error('second harness game not created')
+    }
+    second.makeMove(move)
+  },
+  secondState() {
+    if (second === null) {
+      throw new Error('second harness game not created')
+    }
+    return second.getState()
+  },
+  receivedMoves() {
+    return received
+  },
+  canvasSize() {
+    const element = canvas()
+    return {
+      width: element.width,
+      height: element.height,
+      cssWidth: element.clientWidth,
+      cssHeight: element.clientHeight,
+    }
+  },
+  cellCenter(i, j) {
+    const { cell, offsetX, offsetY } = geometry()
+    return { x: offsetX + (i + 0.5) * cell, y: offsetY + (j + 0.5) * cell }
+  },
+  cellBorder(i, j) {
+    const { cell, offsetX, offsetY } = geometry()
+    return { x: offsetX + i * cell, y: offsetY + (j + 0.5) * cell }
+  },
+  pixelAt(x, y) {
+    const element = canvas()
+    const ctx = element.getContext('2d')
+    if (ctx === null) {
+      throw new Error('canvas context missing')
+    }
+    const scaleX = element.width / element.clientWidth
+    const scaleY = element.height / element.clientHeight
+    const data = ctx.getImageData(Math.floor(x * scaleX), Math.floor(y * scaleY), 1, 1).data
+    return [data[0] ?? -1, data[1] ?? -1, data[2] ?? -1, data[3] ?? -1]
+  },
+  cellPixel(i, j) {
+    const center = harness.cellCenter(i, j)
+    return harness.pixelAt(center.x, center.y)
+  },
+}
+
+declare global {
+  interface Window {
+    harness: Harness
+  }
+}
+
+window.harness = harness

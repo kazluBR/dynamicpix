@@ -49,6 +49,15 @@ export interface PuzzleModel {
    * implementation) instead of exposing the whole solution grid.
    */
   getSolutionCell(position: CellPosition): CellIndex
+  /**
+   * Whether a cell carries a mark (the "this cell is empty" overlay).
+   *
+   * Minimal extension added in Task 4.2: the nonogram renderer needs
+   * to draw the mark layer, and the minimal interface did not expose
+   * it. One accessor, mirroring `getCell`, keeps the marks grid
+   * encapsulated instead of exposing the whole `Uint8Array`.
+   */
+  isMarked(position: CellPosition): boolean
   paint(position: CellPosition, color: CellIndex): Move
   mark(position: CellPosition): Move
   unmark(position: CellPosition): Move
@@ -130,6 +139,10 @@ class PuzzleModelImpl implements PuzzleModel {
 
   getSolutionCell(position: CellPosition): CellIndex {
     return this.colorAt(this.solution, this.index(position))
+  }
+
+  isMarked(position: CellPosition): boolean {
+    return this.marks[this.index(position)] === 1
   }
 
   // Extracted from src/legacy/nonogram.js mouse painting

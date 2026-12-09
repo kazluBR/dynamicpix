@@ -9,9 +9,12 @@
 // callbacks and zoom. The editor-specific operations (editing
 // points, generating JSON) live in `src/editor.ts`.
 //
-// Phase 3 scope: the renderer is the recording stub from
-// `facade-session.ts` and there is no pointer input yet — the
-// Canvas renderer and Pointer Events wiring arrive in Phase 4.
+// Since Task 4.2 the facade attaches the real Canvas renderer
+// (`src/render/nonogram-renderer.ts`) on init, so the puzzle is
+// drawn for real; pointer painting input arrives in Task 4.3
+// (hover already moves the row/column highlight). In DOM-free
+// environments the recording stub stays, keeping the facade
+// usable and testable without a browser.
 // Locally originated moves will be reported through `emitMove`
 // (the preserved `receiveMove` event plus `onMove`); moves applied
 // through `makeMove` / `undoMove` are never re-emitted, exactly as
@@ -22,6 +25,7 @@ import { applyMove, revertMove } from './core/events.js'
 import type { Move, PuzzleJson, PuzzleState, ValidationReport } from './core/types.js'
 import { validateAll } from './core/validate.js'
 import { FacadeSession } from './facade-session.js'
+import { NonogramRenderer } from './render/nonogram-renderer.js'
 
 export interface NonogramOptions {
   readonly container: HTMLElement
@@ -30,7 +34,12 @@ export interface NonogramOptions {
   /** Called with every locally originated move, with the preserved `receiveMove` payload. */
   readonly onMove?: (move: Move) => void
   readonly maxHistory?: number
+  /** v1 `showErrorsImmediately`: cross wrongly painted cells at once. */
+  readonly showErrorsImmediately?: boolean
 }
+
+/** Natural cell size in CSS pixels at zoom 1 (the v1 default size). */
+const BASE_CELL_SIZE = 20
 
 /**
  * A playable nonogram: paints cells against the puzzle solution,
@@ -41,12 +50,18 @@ export class Nonogram {
   private readonly session: FacadeSession
   private readonly onFinish: (() => void) | undefined
   private readonly onMove: ((move: Move) => void) | undefined
+  private readonly container: HTMLElement
+  private readonly showErrorsImmediately: boolean
+  private renderer: NonogramRenderer | null = null
+  private puzzle: PuzzleJson | null = null
   private wasValid = false
 
   constructor(options: NonogramOptions) {
     this.session = new FacadeSession('Nonogram', options)
     this.onFinish = options.onFinish
     this.onMove = options.onMove
+    this.container = options.container
+    this.showErrorsImmediately = options.showErrorsImmediately ?? false
   }
 
   /**
@@ -56,9 +71,81 @@ export class Nonogram {
    * `PuzzleParseError` instead of failing cryptically as in v1.
    */
   init(data: PuzzleJson, saveState?: PuzzleState): void {
-    this.session.init(data, saveState, false)
+    const puzzle = this.session.init(data, saveState, false)
+    this.puzzle = puzzle
+    this.attachRenderer(puzzle)
     this.wasValid = false
     this.notifyIfFinished()
+  }
+
+  /**
+   * Creates the Canvas renderer for this puzzle and sizes it: fit
+   * the container width when the host page gives one, otherwise the
+   * natural v1 cell size scaled by the zoom factor. Skipped in
+   * DOM-free environments, where the stub renderer stays.
+   */
+  private attachRenderer(puzzle: PuzzleJson): void {
+    if (typeof document === 'undefined' || typeof this.container.appendChild !== 'function') {
+      return
+    }
+    const renderer = new NonogramRenderer({
+      container: this.container,
+      model: this.session.requireModel(),
+      puzzle,
+      showErrorsImmediately: this.showErrorsImmediately,
+    })
+    this.renderer = renderer
+    this.session.setRenderer(renderer)
+    this.resizeRenderer()
+  }
+
+  private resizeRenderer(): void {
+    const renderer = this.renderer
+    const puzzle = this.puzzle
+    if (renderer === null || puzzle === null) {
+      return
+    }
+    const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width
+    const totalRows = puzzle.settings.verticalNumbersLength + puzzle.settings.height
+    const containerWidth = this.container.clientWidth
+    const width =
+      containerWidth > 0 ? containerWidth : totalColumns * BASE_CELL_SIZE * this.session.zoom
+    const height = (width * totalRows) / totalColumns
+    const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
+    renderer.resize(width, height, dpr)
+  }
+
+  /** Redraws only the bands a move touches (cells plus clue lines). */
+  private drawMove(move: Move): void {
+    const puzzle = this.puzzle
+    if (puzzle === null || move.squares.length === 0) {
+      this.session.renderer.draw(null)
+      return
+    }
+    const offsetColumns = puzzle.settings.horizontalNumbersLength
+    const offsetRows = puzzle.settings.verticalNumbersLength
+    const rows = new Set<number>()
+    const columns = new Set<number>()
+    for (const square of move.squares) {
+      rows.add(square.j)
+      columns.add(square.i)
+    }
+    for (const j of rows) {
+      this.session.renderer.draw({
+        x: -offsetColumns,
+        y: j,
+        width: offsetColumns + puzzle.settings.width,
+        height: 1,
+      })
+    }
+    for (const i of columns) {
+      this.session.renderer.draw({
+        x: i,
+        y: -offsetRows,
+        width: 1,
+        height: offsetRows + puzzle.settings.height,
+      })
+    }
   }
 
   undo(): void {
@@ -101,7 +188,7 @@ export class Nonogram {
   makeMove(move: Move): void {
     applyMove(this.session.requireModel(), move)
     this.session.recordState()
-    this.session.renderer.draw(null)
+    this.drawMove(move)
     this.notifyIfFinished()
   }
 
@@ -109,7 +196,7 @@ export class Nonogram {
   undoMove(move: Move): void {
     revertMove(this.session.requireModel(), move)
     this.session.recordState()
-    this.session.renderer.draw(null)
+    this.drawMove(move)
     this.notifyIfFinished()
   }
 
@@ -125,6 +212,10 @@ export class Nonogram {
   /** Sets the zoom factor (1 is the natural size) and redraws once. */
   setZoom(factor: number): void {
     this.session.setZoom(factor)
+    // With a container-sized canvas the zoom is absorbed by the fit;
+    // at natural size it scales the canvas (full zoom wiring is
+    // Task 4.4).
+    this.resizeRenderer()
   }
 
   /**

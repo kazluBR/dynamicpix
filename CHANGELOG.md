@@ -246,6 +246,43 @@ the editor is at 1.2.3.
   and 2, dirty-region painting counted by spy, `hitTest` at edges,
   outside the grid and in the clue area, and idempotent
   `destroy()`.
+- Canvas nonogram renderer (Task 4.2): new `NonogramRenderer` in
+  `src/render/nonogram-renderer.ts` on the Task 4.1 base — clue
+  numbers on run-colored squares (clue index 0 nearest the grid,
+  the load-bearing reverse order), grid lines thicker every
+  `gridLength` cells, painted cells inset by 5% as in v1, gray
+  bullet marks, validated lines fading their clue squares and
+  bolding the numbers in the run color, magenta row/column rule
+  lines under the pointer (hover only; painting input is
+  Task 4.3), and immediate error crosses behind the new
+  `showErrorsImmediately` facade option (v1 config of the same
+  name). The `Nonogram` facade attaches the renderer on `init`
+  (fit to the container width when the host page gives one,
+  otherwise the natural 20px v1 cell size scaled by zoom) and
+  redraws only the row/column bands a `makeMove`/`undoMove`
+  touches, clue lines included; the base class now lets dirty
+  regions reach into the clue area and a full redraw paints it.
+  Decisions: `PuzzleModel.isMarked` added as a minimal accessor
+  (mirroring `getSolutionCell`) so the renderer can draw the mark
+  layer without exposing the marks grid; in DOM-free environments
+  the facade keeps the recording stub, so it stays usable and
+  testable without a browser; the editor keeps the stub until
+  Phase 5. E2E infrastructure created in this task:
+  `playwright.config.ts` (Vite dev server + Chrome for Testing
+  resolution mirroring the benchmark, `DYNAMICPIX_CHROME_PATH`
+  override), `tests/e2e/harness.html`/`harness.ts` exposing the
+  facade to Playwright, and `tests/e2e/nonogram.spec.ts` (7 tests:
+  20x20 and 30x30 rendering, painting by coordinates with
+  `getState`/`loadState`/undo/redo/`check`, `makeMove` relay
+  without `receiveMove` echo, hover highlight, immediate errors,
+  Mario fixture, DPR backing store). Visual regression captures
+  screenshots as report attachments and asserts exact canvas
+  pixels at known coordinates instead of committed PNG snapshots,
+  which are platform-specific binaries this repository's UTF-8
+  snapshot push path cannot carry. Unit tests in
+  `tests/render/nonogram-renderer.test.ts` cover clue layout
+  order, run colors, grid line widths, cell inset, marks, error
+  crosses, validated-line fade, highlight and destroy.
 
 ### Changed
 

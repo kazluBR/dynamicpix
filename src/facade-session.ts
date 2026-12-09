@@ -15,12 +15,12 @@
 // duplication Phase 3 exists to eliminate (verified by the Task 3.5
 // gate).
 //
-// The renderer is a recording stub in Phase 3: the real Canvas
-// renderers arrive in Phases 4-5. The stub satisfies the `Renderer`
-// contract and remembers the calls it received, which keeps the
-// facades testable without a browser. The container element is
-// stored but not touched yet — creating the single canvas per
-// instance is Phase 4 work.
+// The renderer starts as a recording stub: the Nonogram facade
+// replaces it with the real Canvas renderer on init (Task 4.2),
+// the Editor keeps the stub until Phase 5. The stub satisfies the
+// `Renderer` contract and remembers the calls it received, which
+// keeps the facades testable without a browser (and usable in
+// DOM-free environments, where the stub simply stays).
 
 import { History } from './core/history.js'
 import { createModel } from './core/model.js'
@@ -31,8 +31,9 @@ import type { CellIndex, Move, PuzzleJson, PuzzleState } from './core/types.js'
 import type { DirtyRegion, Renderer } from './render/renderer.js'
 
 /**
- * Recording renderer stub used until the Canvas renderers land
- * (Phases 4-5). It draws nothing; it only remembers the calls so
+ * Recording renderer stub used until a facade attaches its Canvas
+ * renderer (Nonogram in Task 4.2, Editor in Phase 5) and in DOM-free
+ * environments. It draws nothing; it only remembers the calls so
  * facade behavior stays observable in tests.
  */
 export class StubRenderer implements Renderer {
@@ -76,7 +77,7 @@ export interface FacadeSessionOptions {
  */
 export class FacadeSession {
   readonly container: HTMLElement
-  readonly renderer: StubRenderer = new StubRenderer()
+  renderer: Renderer = new StubRenderer()
   private readonly history: History
   private readonly facadeName: string
   private model: PuzzleModel | null = null
@@ -105,7 +106,7 @@ export class FacadeSession {
    * state is applied before the initial history entry, as in v1
    * `init` (`loadState` then `#addState`).
    */
-  init(data: PuzzleJson, saveState: PuzzleState | undefined, loadPoints: boolean): void {
+  init(data: PuzzleJson, saveState: PuzzleState | undefined, loadPoints: boolean): PuzzleJson {
     this.assertAlive()
     const puzzle = parsePuzzle(data)
     const model = createModel(puzzle)
@@ -123,6 +124,18 @@ export class FacadeSession {
     this.history.clear()
     this.history.push(model.toState())
     this.renderer.draw(null)
+    return puzzle
+  }
+
+  /**
+   * Replaces the renderer (the Nonogram facade attaches its Canvas
+   * renderer on init, Task 4.2), destroying the previous one. The
+   * caller sizes and draws the new renderer.
+   */
+  setRenderer(renderer: Renderer): void {
+    this.assertAlive()
+    this.renderer.destroy()
+    this.renderer = renderer
   }
 
   /** The composed model. Throws before `init` and after `destroy`. */
