@@ -32,11 +32,11 @@ export interface EditorRendererOptions {
   /** The composed core model; the renderer only reads it. */
   readonly model: PuzzleModel
   /**
-   * Grid setting: thicker lines every `gridLength` cells, carried
-   * into the generated JSON. The facade also resizes the square
-   * grid to this value on `setGridLength`, as in v1.
+   * Grid step: thicker lines every `gridStep` cells. The facade
+   * owns the value (size-arrow step; written to the generated
+   * JSON as `settings.gridLength`) and forwards changes here.
    */
-  readonly gridLength: number
+  readonly gridStep: number
   /** Development coordinate overlay, forwarded to the base class. */
   readonly debug?: boolean
 }
@@ -44,7 +44,7 @@ export interface EditorRendererOptions {
 /** Canvas renderer for the puzzle editor (spec Phase 5). */
 export class EditorRenderer extends CanvasRenderer {
   private model: PuzzleModel
-  private gridLength: number
+  private gridStep: number
   private highlight: CellPosition | null = null
   private readonly preview = new Map<string, PreviewSquare>()
 
@@ -64,7 +64,7 @@ export class EditorRenderer extends CanvasRenderer {
       ...(options.debug !== undefined ? { debug: options.debug } : {}),
     })
     this.model = options.model
-    this.gridLength = options.gridLength
+    this.gridStep = options.gridStep
   }
 
   /**
@@ -74,12 +74,21 @@ export class EditorRenderer extends CanvasRenderer {
    * The caller resizes/redraws. Preview and highlight are dropped:
    * they referred to the old grid.
    */
-  setModel(model: PuzzleModel, gridLength: number): void {
+  setModel(model: PuzzleModel, gridStep: number): void {
     this.model = model
-    this.gridLength = gridLength
+    this.gridStep = gridStep
     this.preview.clear()
     this.highlight = null
     this.setBoardSize(model.width, model.height)
+  }
+
+  /**
+   * Updates the thick-line interval in place (facade
+   * `setGridStep`); the caller redraws. Board geometry and the
+   * drawing are untouched.
+   */
+  setGridStep(gridStep: number): void {
+    this.gridStep = gridStep
   }
 
   /** The cell under the pointer, or null. Exposed for tests/debug. */
@@ -125,7 +134,7 @@ export class EditorRenderer extends CanvasRenderer {
   ): void {
     ctx.fillStyle = this.model.colors[0] ?? '#ffffff'
     ctx.fillRect(x, y, width, height)
-    this.paintGridLines(ctx, x, y, width, height, this.gridLength)
+    this.paintGridLines(ctx, x, y, width, height, this.gridStep)
     this.paintHighlight(ctx, this.highlight)
   }
 

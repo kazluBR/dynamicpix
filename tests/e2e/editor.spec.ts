@@ -158,7 +158,9 @@ test.describe('editor Canvas renderer', () => {
     ])
   })
 
-  test('size arrows step width and height by gridLength within v1 bounds', async ({ page }) => {
+  test('size arrows step width and height by the grid step within v1 bounds', async ({
+    page,
+  }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.createEditor(5))
     const cell = await editorCellPoint(page, 0, 0)
@@ -183,6 +185,32 @@ test.describe('editor Canvas renderer', () => {
     expect(json.settings.gridLength).toBe(5)
     expect(json.points).toHaveLength(15)
     expect(json.points[0]).toHaveLength(5)
+  })
+
+  test('setGridStep changes the arrow step without resetting the board', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.createEditor(5))
+    const cell = await editorCellPoint(page, 0, 0)
+    await page.mouse.click(cell.x, cell.y)
+    const controls = page.locator('#editor [aria-label="Editor controls"]')
+    await page.evaluate(() => window.harness.editorSetGridStep(3))
+    let state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(5)
+    expect(state.height).toBe(5)
+    expect(state.cells[0]).toBe(1)
+    // Decrease would cross the minimum dimension (5 - 3 < 3), so
+    // the bounds refresh for the new step keeps it disabled.
+    await expect(controls.getByLabel('Decrease width', { exact: true })).toBeDisabled()
+    // Increase both now grows by 3, with no reset to 3x3 first.
+    await controls.getByLabel('Increase width and height').click()
+    state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(8)
+    expect(state.height).toBe(8)
+    expect(state.cells[0]).toBe(1)
+    // At 8x8 a decrease step of 3 is back within bounds.
+    await expect(controls.getByLabel('Decrease width', { exact: true })).toBeEnabled()
+    const json = await page.evaluate(() => window.harness.editorJson())
+    expect(json.settings.gridLength).toBe(3)
   })
 
   test('size arrows sit around the board in the v1 layout and resizing grows the canvas', async ({

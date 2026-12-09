@@ -13,7 +13,7 @@
 // (Task 5.3 visual adjustment, after local testing found a top row
 // of arrows hard to read). The clear button the spec lists for the
 // editor sits between the palette and the board, outside the arrow
-// arrangement. Steps are `gridLength`, bounded by a minimum
+// arrangement. Steps are `gridStep`, bounded by a minimum
 // dimension of 3 and the pre-allocated maximum of 125x50, as in v1.
 // The facade owns the resize/clear semantics; this class only
 // reports clicks and reflects which steps are currently possible.
@@ -26,7 +26,7 @@ export const MAX_EDITOR_WIDTH = 125
 export const MAX_EDITOR_HEIGHT = 50
 
 export interface EditorControlCallbacks {
-  /** Resize by one `gridLength` step in each given direction (-1, 0 or 1). */
+  /** Resize by one `gridStep` step in each given direction (-1, 0 or 1). */
   readonly onResize: (widthDirection: -1 | 0 | 1, heightDirection: -1 | 0 | 1) => void
   readonly onClear: () => void
 }
@@ -192,18 +192,18 @@ export class EditorControls {
    * enabled while either dimension can still move (v1 applied each
    * dimension independently).
    */
-  refresh(width: number, height: number, gridLength: number): void {
+  refresh(width: number, height: number, gridStep: number): void {
     for (const { button, widthDirection, heightDirection } of this.sizeButtons) {
       const widthMoves =
         widthDirection === 0 ||
         (widthDirection < 0
-          ? width - gridLength >= MIN_EDITOR_DIMENSION
-          : width + gridLength <= MAX_EDITOR_WIDTH)
+          ? width - gridStep >= MIN_EDITOR_DIMENSION
+          : width + gridStep <= MAX_EDITOR_WIDTH)
       const heightMoves =
         heightDirection === 0 ||
         (heightDirection < 0
-          ? height - gridLength >= MIN_EDITOR_DIMENSION
-          : height + gridLength <= MAX_EDITOR_HEIGHT)
+          ? height - gridStep >= MIN_EDITOR_DIMENSION
+          : height + gridStep <= MAX_EDITOR_HEIGHT)
       const anyMoves =
         (widthDirection !== 0 && widthMoves) || (heightDirection !== 0 && heightMoves)
       button.disabled = !anyMoves

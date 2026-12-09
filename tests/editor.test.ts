@@ -65,7 +65,7 @@ describe('Editor facade delegation', () => {
     expect(editor.generateJson()).toEqual(mario)
   })
 
-  it('setGridLength resizes the square grid preserving the overlap', () => {
+  it('deprecated setGridLength alias keeps the v1 step-plus-reset behavior', () => {
     const editor = new Editor({ container: fakeContainer() })
     editor.init(smallPuzzle())
     editor.setGridLength(3)
@@ -83,6 +83,30 @@ describe('Editor facade delegation', () => {
     expect(editor.generateJson().settings.width).toBe(3)
     expect(() => editor.setGridLength(1)).toThrowError(RangeError)
     expect(() => editor.setGridLength(2.5)).toThrowError(RangeError)
+  })
+
+  it('setGridStep changes only the step, keeping dimensions and drawing', () => {
+    const onChange = vi.fn()
+    const editor = new Editor({ container: fakeContainer(), onChange })
+    editor.init(smallPuzzle())
+    onChange.mockClear()
+    editor.setGridStep(3)
+    const json = editor.generateJson()
+    // Dimensions and drawing intact; only the JSON gridLength
+    // field (the v1 name for the step) changed.
+    expect(json.settings.width).toBe(2)
+    expect(json.settings.height).toBe(2)
+    expect(json.settings.gridLength).toBe(3)
+    expect(json.points).toEqual([
+      [1, 0],
+      [0, 1],
+    ])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith(json)
+    expect(() => editor.setGridStep(1)).toThrowError(RangeError)
+    expect(() => editor.setGridStep(2.5)).toThrowError(RangeError)
+    // A rejected step leaves the previous one in place.
+    expect(editor.generateJson().settings.gridLength).toBe(3)
   })
 
   it('setPalette recolors by index and rejects a too-small palette', () => {

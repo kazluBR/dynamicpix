@@ -202,7 +202,7 @@ export abstract class CanvasRenderer implements Renderer {
 
   /**
    * Paints the grid lines over the whole surface (clue area
-   * included), thicker every `gridLength` cells, clipped by the
+   * included), thicker every `gridStep` cells, clipped by the
    * dirty rectangle the caller already established. Shared by the
    * nonogram and editor renderers (extracted in Task 5.1).
    */
@@ -212,10 +212,10 @@ export abstract class CanvasRenderer implements Renderer {
     y: number,
     width: number,
     height: number,
-    gridLength: number,
+    gridStep: number,
   ): void {
     const size = this.cellSize
-    const spacing = Math.max(1, gridLength)
+    const spacing = Math.max(1, gridStep)
     const totalWidth = (this.offsetColumns + this.columns) * size
     const totalHeight = (this.offsetRows + this.rows) * size
     ctx.strokeStyle = LINE_COLOR

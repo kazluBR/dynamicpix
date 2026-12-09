@@ -44,6 +44,7 @@ interface Harness {
   createEditor(size: number): void
   loadEditorJson(json: PuzzleJson): void
   editorSetGridLength(value: number): void
+  editorSetGridStep(value: number): void
   editorSetPalette(colors: string[]): void
   editorClear(): void
   editorUndo(): void
@@ -352,6 +353,9 @@ const harness: Harness = {
   },
   editorSetGridLength(value) {
     requireEditor().setGridLength(value)
+  },
+  editorSetGridStep(value) {
+    requireEditor().setGridStep(value)
   },
   editorSetPalette(colors) {
     requireEditor().setPalette(colors)

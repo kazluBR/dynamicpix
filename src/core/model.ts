@@ -318,8 +318,9 @@ export function createModel(puzzle: PuzzleJson): PuzzleModel {
  * in row-major scan order, starting with the background color
  * (`colors[0]`): palette colors no cell uses are dropped and point
  * indices are remapped to the rebuilt list, exactly as v1. Clues are
- * recomputed from the points. `gridLength` is the editor's grid
- * setting, carried into `settings` unchanged.
+ * recomputed from the points. `gridStep` is the editor's grid
+ * step, carried into `settings.gridLength` unchanged (the v1
+ * field name, kept for format compatibility).
  *
  * Divergence from v1 (recorded): the clue lengths are clamped to at
  * least 1. v1 `#getMaxNumbers` returns 0 for a blank puzzle, but
@@ -328,9 +329,9 @@ export function createModel(puzzle: PuzzleJson): PuzzleModel {
  * JSON round-trippable and the layout meaning (clue slots to draw)
  * unchanged.
  */
-export function toPuzzleJson(model: PuzzleModel, gridLength: number): PuzzleJson {
-  if (!Number.isInteger(gridLength) || gridLength <= 0) {
-    throw new RangeError(`gridLength must be a positive integer, got ${gridLength}.`)
+export function toPuzzleJson(model: PuzzleModel, gridStep: number): PuzzleJson {
+  if (!Number.isInteger(gridStep) || gridStep <= 0) {
+    throw new RangeError(`grid step must be a positive integer, got ${gridStep}.`)
   }
   const background = model.colors[0]
   assertDefined(background, 'model.colors[0]')
@@ -362,7 +363,7 @@ export function toPuzzleJson(model: PuzzleModel, gridLength: number): PuzzleJson
     settings: {
       width: model.width,
       height: model.height,
-      gridLength,
+      gridLength: gridStep,
       horizontalNumbersLength: maxClues(clues.horizontal),
       verticalNumbersLength: maxClues(clues.vertical),
     },

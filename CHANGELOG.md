@@ -509,6 +509,26 @@ the editor is at 1.2.3.
   positions relative to the canvas and the canvas growing from
   100px to 200px on an increase-both click; the DOM node count
   stays 12).
+- Grid step split (Task 5.3, additional commit): testing the
+  editor locally, the author questioned the v1 `setGridLength`,
+  which coupled three things under one name — the size-arrow
+  step, the thick-line interval and a reset of the board to
+  `value` x `value`. The responsibilities are now separate: the
+  new `Editor.setGridStep(value)` changes only the step and the
+  thick-line interval, leaving board dimensions and the drawing
+  untouched (arrow bounds refresh for the new step, `onChange`
+  fires because the generated JSON changed), while
+  `setGridLength(value)` stays as a deprecated alias with the
+  full v1 step-plus-reset behavior for compatibility, to be
+  documented in the Phase 7 migration guide. The JSON format is
+  unchanged: the step is still written as `settings.gridLength`
+  and read back on `init`; internally the concept is renamed to
+  "grid step" (session, editor renderer and controls). Tests:
+  unit tests grow from 268 to 270 (`setGridStep` semantics and
+  validation, thick lines moving to the new interval; the
+  deprecated alias keeps its v1 test); E2E grows from 31 to 32
+  (draw, `setGridStep(3)`, increase-both grows 5x5 to 8x8 with
+  no reset, arrow bounds refresh for the new step).
 
 ### Changed
 

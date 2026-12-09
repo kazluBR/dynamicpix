@@ -2,8 +2,9 @@
 //
 // Draws the game board on the shared CanvasRenderer base (Task 4.1):
 // clue numbers on colored squares, grid lines (thicker every
-// `gridLength` cells), painted cells, marks, immediate error marks
-// and the row/column highlight under the pointer. The visual
+// grid-step cells, `settings.gridLength`), painted cells, marks,
+// immediate error marks and the row/column highlight under the
+// pointer. The visual
 // language reproduces v1 (`src/legacy/nonogram.js`): clue index 0 is
 // the run nearest the grid (the reverse clue order from Task 1.3 is
 // load-bearing), a validated line fades its clue squares and bolds

@@ -3,9 +3,9 @@
 // Vitest runs in Node here (no DOM), so the renderer receives a
 // fake canvas whose 2D context records every call. That proves the
 // layout contract: only the current grid is drawn (no fixed
-// 125x50 pre-allocation), grid lines are thicker every gridLength,
+// 125x50 pre-allocation), grid lines are thicker every grid step,
 // the drag preview overrides the model, and setModel moves the
-// geometry in place for setGridLength.
+// geometry in place for a board resize.
 import { describe, expect, it } from 'vitest'
 import { createModel } from '../../src/core/model.js'
 import { toCellIndex } from '../../src/core/parse.js'
@@ -115,14 +115,14 @@ function puzzle(size: number, gridLength = 5): PuzzleJson {
   }
 }
 
-function setup(size: number, gridLength = 5): { canvas: FakeCanvas; renderer: EditorRenderer } {
+function setup(size: number, gridStep = 5): { canvas: FakeCanvas; renderer: EditorRenderer } {
   const canvas = new FakeCanvas()
-  const model = createModel(puzzle(size, gridLength))
+  const model = createModel(puzzle(size, gridStep))
   model.paint({ i: 0, j: 0 }, toCellIndex(1, 3))
   const renderer = new EditorRenderer({
     canvas: canvas as unknown as HTMLCanvasElement,
     model,
-    gridLength,
+    gridStep,
   })
   renderer.resize(size * 20, size * 20, 1)
   return { canvas, renderer }
@@ -138,7 +138,7 @@ describe('EditorRenderer', () => {
     expect(fills.some((call) => call.fillStyle === '#000000')).toBe(true)
   })
 
-  it('draws grid lines thicker every gridLength cells', () => {
+  it('draws grid lines thicker every grid-step cells', () => {
     const { canvas } = setup(20, 5)
     const strokes = canvas.ctx.calls.filter((call) => call.method === 'stroke')
     // 21 vertical + 21 horizontal lines; every 5th (0,5,10,15,20)
@@ -146,6 +146,18 @@ describe('EditorRenderer', () => {
     expect(strokes).toHaveLength(42)
     expect(strokes.filter((call) => call.lineWidth === 2)).toHaveLength(10)
     expect(strokes.filter((call) => call.lineWidth === 1)).toHaveLength(32)
+  })
+
+  it('setGridStep moves the thick lines to the new interval', () => {
+    const { canvas, renderer } = setup(20, 5)
+    canvas.ctx.calls.length = 0
+    renderer.setGridStep(4)
+    renderer.draw(null)
+    const strokes = canvas.ctx.calls.filter((call) => call.method === 'stroke')
+    // 21 + 21 lines; every 4th (0,4,8,12,16,20) is thick.
+    expect(strokes).toHaveLength(42)
+    expect(strokes.filter((call) => call.lineWidth === 2)).toHaveLength(12)
+    expect(strokes.filter((call) => call.lineWidth === 1)).toHaveLength(30)
   })
 
   it('preview squares override the model without changing it', () => {
@@ -162,7 +174,7 @@ describe('EditorRenderer', () => {
     expect(cleared.some((call) => call.fillStyle === '#ff0000')).toBe(false)
   })
 
-  it('setModel moves the geometry in place for setGridLength', () => {
+  it('setModel moves the geometry in place for a board resize', () => {
     const { canvas, renderer } = setup(5)
     expect(renderer.getState().columns).toBe(5)
     expect(renderer.hitTest(110, 10)).toBeNull()
