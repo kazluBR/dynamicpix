@@ -106,6 +106,22 @@ the editor is at 1.2.3.
 - 23 new core tests (6 events, 12 model, 5 parse; the fixtures
   suite now exercises the core serialization instead of local
   helpers); 169 tests passing in total.
+- Renderer contract (Task 3.2): `src/render/renderer.ts` with the
+  `Renderer` and `DirtyRegion` interfaces from spec section 2.4 and
+  the per-method contract documented in English — `draw(null)`
+  redraws everything, `draw(dirty)` redraws only that cell region,
+  `hitTest` returns `null` outside the grid, and `destroy()`
+  releases every resource the renderer owns. `DirtyRegion`
+  coordinates are in cells, not pixels, matching the Phase 4
+  dirty-region rule. No Canvas implementation yet (Phase 4), and no
+  file in `src/core/` imports `src/render/`: the dependency stays
+  one-way, with renderers importing core types and the facades
+  (Task 3.4) wiring a concrete renderer to the shared core.
+- 3 renderer contract tests in `tests/render/renderer.test.ts`
+  (a mock implementing `Renderer` accepted through the contract,
+  hit-test positions consumed by the core model with `null` outside
+  the grid, and an incomplete renderer rejected at compile time);
+  172 tests passing in total.
 
 ### Changed
 
