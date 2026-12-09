@@ -35,6 +35,7 @@ import { LocalGesture } from './input/local-gesture.js'
 import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
 import { ColorPalette } from './render/color-palette.js'
+import type { ContainerSize } from './render/canvas-renderer.js'
 import { NonogramRenderer } from './render/nonogram-renderer.js'
 import { resolveBoardCursor } from './render/pencil-cursor.js'
 import type { BoardCursor } from './render/pencil-cursor.js'
@@ -58,6 +59,15 @@ export interface NonogramOptions {
 
 /** Natural cell size in CSS pixels at zoom 1 (the v1 default size). */
 const BASE_CELL_SIZE = 20
+
+/**
+ * Smallest legible cell size in CSS pixels at zoom 1 (Task 6.1):
+ * when the container is too narrow for the grid at this size, the
+ * canvas keeps the minimum and the wrapper scrolls instead of
+ * shrinking cells (and clue numbers) into illegibility. Zooming
+ * out below it stays possible — that is the user asking.
+ */
+const MIN_CELL_SIZE = 12
 
 /**
  * A playable nonogram: paints cells against the puzzle solution,
@@ -127,7 +137,7 @@ export class Nonogram {
       showErrorsImmediately: this.showErrorsImmediately,
       // The facade owns sizing (fit width × zoom); the renderer's
       // ResizeObserver only reports that the container changed.
-      onContainerResize: (): void => this.resizeRenderer(),
+      onContainerResize: (size: ContainerSize): void => this.resizeRenderer(size.width),
     })
     this.renderer = renderer
     this.baseWidth = 0
@@ -338,7 +348,7 @@ export class Nonogram {
    * fit, and zooming in grows the canvas past the container (the
    * page scrolls) instead of being absorbed by the fit.
    */
-  private resizeRenderer(): void {
+  private resizeRenderer(observedWidth?: number): void {
     const renderer = this.renderer
     const puzzle = this.puzzle
     if (renderer === null || puzzle === null) {
@@ -347,17 +357,24 @@ export class Nonogram {
     // +1 each way: the trailing margin holding the calculated values.
     const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width + 1
     const totalRows = puzzle.settings.verticalNumbersLength + puzzle.settings.height + 1
-    const containerWidth = this.container.clientWidth
+    // The ResizeObserver reports the content box; clientWidth is
+    // the fallback for the initial sizing before it first fires.
+    const containerWidth = observedWidth ?? this.container.clientWidth
     if (containerWidth > 0) {
+      // Fit the container, but never below the legible minimum:
+      // a grid that does not fit keeps MIN_CELL_SIZE cells and
+      // the wrapper scrolls (Task 6.1).
+      const fitWidth = Math.max(containerWidth, totalColumns * MIN_CELL_SIZE)
       // A shrink-wrapping container reports the zoomed canvas width
       // back through the ResizeObserver; adopting it as the new
-      // base would compound the zoom on every notification.
-      const isZoomEcho =
+      // base would compound the zoom on every notification. The
+      // minimum-width canvas echoes the same way.
+      const isEcho =
         this.baseWidth > 0 &&
-        Math.abs(containerWidth - this.baseWidth * this.session.zoom) < 1 &&
-        Math.abs(containerWidth - this.baseWidth) >= 1
-      if (!isZoomEcho) {
-        this.baseWidth = containerWidth
+        Math.abs(fitWidth - this.baseWidth * this.session.zoom) < 1 &&
+        Math.abs(fitWidth - this.baseWidth) >= 1
+      if (!isEcho) {
+        this.baseWidth = fitWidth
       }
     } else if (this.baseWidth === 0) {
       this.baseWidth = totalColumns * BASE_CELL_SIZE

@@ -2,6 +2,38 @@
 
 Javascript library to generate nonograms through a pixel editor and an interface to play them
 
+## Responsive container (v2, in development)
+
+The v2 board canvas follows its container through a
+`ResizeObserver`: the nonogram fits the container width (never
+below a minimum legible cell size of 12 CSS pixels — a grid that
+does not fit keeps that size and scrolls), and the editor keeps
+its natural 20px cell size, growing visibly as the grid is
+resized. The library imposes no global CSS; wrap the container
+you pass to `Nonogram`/`Editor` so an oversized board scrolls
+inside the wrapper instead of overflowing your page:
+
+```html
+<div class="dynamicpix-wrapper">
+  <div id="board"></div>
+</div>
+```
+
+```css
+.dynamicpix-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+}
+
+.dynamicpix-wrapper canvas {
+  display: block;
+  max-width: none;
+}
+```
+
+The same rules ship in `examples/style.css`.
+
 ## Files
 
 On /dist you can find the files you need

@@ -568,6 +568,35 @@ the editor is at 1.2.3.
   the numbers in the margin); E2E grows from 32 to 34 (editor
   and nonogram: margin blank without pointer, numbers present
   during the drag preview and on hover, cleared on leave).
+- Responsive sizing (Task 6.1): the board canvas now follows its
+  container on its own. The `CanvasRenderer` base reports the
+  container content-box size through the `ResizeObserver`
+  (deduplicated, so the canvas resizing its own container never
+  loops or redraws twice; an identical-size resize is a no-op),
+  and watches for device pixel ratio changes through a
+  resolution media query, so dragging the window between
+  monitors or browser zoom re-renders sharp at the new ratio;
+  `destroy()` disconnects the observer and removes the watch.
+  The nonogram fits the container width down to a minimum
+  legible cell size of 12 CSS pixels — a grid that does not fit
+  keeps that size and scrolls inside the wrapper instead of
+  shrinking cells and clue numbers into illegibility (zooming
+  out below the minimum stays possible, as the user asking).
+  The editor keeps the natural 20px cell size decided in Task
+  5.3 at every container width and scrolls the same way. The
+  library imposes no global CSS: `examples/style.css` gained
+  the documented `.dynamicpix-wrapper` rules (`width: 100%`,
+  `max-width: 100%`, `overflow: auto`, canvas `max-width: none`)
+  and the README documents them for consumers. Tests: unit
+  tests grow from 281 to 285 (observer dedupe/echo guard,
+  self-resize without a facade callback, DPR-change
+  notification and re-arm, identical-resize no-op); E2E grows
+  from 34 to 42 (`tests/e2e/responsive.spec.ts`: nonogram fit
+  and editor natural size at 360px, 768px and 1280px with
+  screenshots attached to the report, live container resize
+  with clicks still landing, 50x50 grid keeping the minimum
+  cell size and scrolling inside the wrapper without page
+  overflow).
 
 ### Changed
 

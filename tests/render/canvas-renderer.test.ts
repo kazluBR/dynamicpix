@@ -5,7 +5,7 @@
 // the contract points of this task: DPR scaling, dirty-region drawing
 // that never paints outside the region, hitTest geometry and an
 // idempotent destroy().
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CanvasRenderer } from '../../src/render/canvas-renderer.js'
 import type { CanvasRendererOptions } from '../../src/render/canvas-renderer.js'
 
@@ -272,5 +272,139 @@ describe('CanvasRenderer cursor and debug overlay', () => {
     debug.renderer.resize(200, 160, 1)
     expect(debug.canvas.context.callsOf('fillText')).toHaveLength(80)
     expect(debug.canvas.context.callsOf('fillText')[0]?.args[0]).toBe('0,0')
+  })
+})
+
+describe('CanvasRenderer container observation (Task 6.1)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  class FakeResizeObserver {
+    static instances: FakeResizeObserver[] = []
+    disconnected = false
+    observed: unknown = null
+
+    constructor(private readonly callback: (entries: unknown[]) => void) {
+      FakeResizeObserver.instances.push(this)
+    }
+
+    observe(element: unknown): void {
+      this.observed = element
+    }
+
+    disconnect(): void {
+      this.disconnected = true
+    }
+
+    report(width: number, height: number): void {
+      this.callback([{ contentRect: { width, height } }])
+    }
+  }
+
+  function fakeContainer(): {
+    container: HTMLElement
+    children: unknown[]
+  } {
+    const children: unknown[] = []
+    const container = {
+      clientWidth: 300,
+      clientHeight: 200,
+      appendChild(child: unknown): void {
+        children.push(child)
+      },
+    }
+    return { container: container as unknown as HTMLElement, children }
+  }
+
+  it('reports container sizes once per distinct size, never looping on echoes', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    FakeResizeObserver.instances = []
+    const sizes: Array<{ width: number; height: number }> = []
+    const { container } = fakeContainer()
+    const { renderer } = makeRenderer({
+      container,
+      onContainerResize: (size) => sizes.push(size),
+    })
+    const observer = FakeResizeObserver.instances[0]
+    expect(observer?.observed).toBe(container)
+    observer?.report(300, 200)
+    // The canvas resize changing the container box re-fires the
+    // observer with the same size: dropped, no loop.
+    observer?.report(300, 200)
+    observer?.report(360, 240)
+    expect(sizes).toEqual([
+      { width: 300, height: 200 },
+      { width: 360, height: 240 },
+    ])
+    renderer.destroy()
+    expect(observer?.disconnected).toBe(true)
+    observer?.report(400, 300)
+    expect(sizes).toHaveLength(2)
+  })
+
+  it('resizes itself to the container box without a facade callback', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    FakeResizeObserver.instances = []
+    const { container } = fakeContainer()
+    const { renderer, canvas } = makeRenderer({ container })
+    FakeResizeObserver.instances[0]?.report(200, 160)
+    expect(canvas.style.width).toBe('200px')
+    expect(renderer.getState().cellSize).toBe(20)
+    renderer.destroy()
+  })
+
+  it('notifies on device pixel ratio change and re-arms the watch', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    let ratio = 1
+    const queries: Array<{
+      media: string
+      listener: (() => void) | null
+      removed: boolean
+    }> = []
+    vi.stubGlobal('devicePixelRatio', ratio)
+    vi.stubGlobal('matchMedia', (media: string) => {
+      const query = {
+        media,
+        listener: null as (() => void) | null,
+        removed: false,
+        addEventListener(_type: string, listener: () => void): void {
+          query.listener = listener
+        },
+        removeEventListener(): void {
+          query.removed = true
+        },
+      }
+      queries.push(query)
+      return query
+    })
+    const sizes: Array<{ width: number; height: number }> = []
+    const { container } = fakeContainer()
+    const { renderer } = makeRenderer({
+      container,
+      onContainerResize: (size) => sizes.push(size),
+    })
+    expect(queries[0]?.media).toBe('(resolution: 1dppx)')
+    // Window dragged to a retina monitor: ratio doubles, the
+    // pinned query stops matching and fires.
+    ratio = 2
+    vi.stubGlobal('devicePixelRatio', ratio)
+    queries[0]?.listener?.()
+    expect(sizes).toEqual([{ width: 300, height: 200 }])
+    // The watch re-armed at the new ratio.
+    expect(queries[1]?.media).toBe('(resolution: 2dppx)')
+    renderer.destroy()
+    expect(queries[1]?.removed).toBe(true)
+  })
+
+  it('skips an identical resize instead of redrawing', () => {
+    const { renderer } = makeRenderer()
+    renderer.resize(200, 160, 1)
+    expect(renderer.painted).toHaveLength(80)
+    renderer.resize(200, 160, 1)
+    expect(renderer.painted).toHaveLength(80)
+    // A DPR change at the same CSS size still redraws.
+    renderer.resize(200, 160, 2)
+    expect(renderer.painted).toHaveLength(160)
   })
 })

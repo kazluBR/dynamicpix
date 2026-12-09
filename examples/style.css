@@ -31,3 +31,25 @@ input[type='file'] {
 .btn:hover {
   opacity: 1;
 }
+
+/*
+ * DynamicPix wrapper (v2, Task 6.1). The library never imposes
+ * global CSS: wrap the container you pass to Nonogram/Editor in
+ * an element with this class (or copy these rules into your own
+ * stylesheet). The wrapper takes the available width and scrolls
+ * when the board does not fit — a large nonogram at its minimum
+ * legible cell size, or the editor at its natural cell size —
+ * instead of overflowing the page or shrinking cells away.
+ */
+.dynamicpix-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+}
+
+.dynamicpix-wrapper canvas {
+  display: block;
+  /* The canvas CSS size is owned by the renderer (fit x zoom, or
+     natural cell size); never let the wrapper squash it. */
+  max-width: none;
+}
