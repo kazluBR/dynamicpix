@@ -171,9 +171,28 @@ describe('Nonogram facade delegation', () => {
     expect(() => game.setZoom(0)).toThrowError(RangeError)
     expect(() => game.setZoom(Number.NaN)).toThrowError(RangeError)
     game.setZoom(2)
+    expect(game.getZoom()).toBe(2)
     game.maximize(1)
+    expect(game.getZoom()).toBeCloseTo(2.05)
     game.minimize(1)
+    expect(game.getZoom()).toBeCloseTo(2)
     game.minimize(1000)
+    expect(game.getZoom()).toBeCloseTo(2)
+  })
+
+  it('zoom factor is clamped to [0.05, 8] (Task 4.4)', () => {
+    const game = new Nonogram({ container: fakeContainer() })
+    game.init(smallPuzzle())
+    game.setZoom(100)
+    expect(game.getZoom()).toBe(8)
+    game.setZoom(0.001)
+    expect(game.getZoom()).toBe(0.05)
+    // v1 example values: maximize(5)/minimize(5) step by 5/20.
+    game.setZoom(1)
+    game.maximize(5)
+    expect(game.getZoom()).toBeCloseTo(1.25)
+    game.minimize(5)
+    expect(game.getZoom()).toBeCloseTo(1)
   })
 
   it('methods throw before init and after destroy; destroy is idempotent', () => {

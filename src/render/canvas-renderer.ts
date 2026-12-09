@@ -31,6 +31,14 @@ export interface CanvasRendererOptions {
    */
   readonly container?: HTMLElement
   /**
+   * Called when the observed container changes size, instead of the
+   * renderer resizing itself to the container box. The facade owns
+   * sizing (fit width × zoom, Task 4.4), so it recomputes the canvas
+   * size; without this callback the renderer resizes to the
+   * container's content box directly.
+   */
+  readonly onContainerResize?: () => void
+  /**
    * Existing canvas to draw on, instead of creating one. Mainly a seam
    * for tests and for facades that already own the element.
    */
@@ -114,13 +122,19 @@ export abstract class CanvasRenderer implements Renderer {
       this.container.appendChild(canvas)
     }
     if (this.container !== null && typeof ResizeObserver !== 'undefined') {
+      const onContainerResize = options.onContainerResize
       this.observer = new ResizeObserver((entries) => {
         const entry = entries[0]
-        if (entry !== undefined) {
-          const ratio =
-            typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
-          this.resize(entry.contentRect.width, entry.contentRect.height, ratio)
+        if (entry === undefined) {
+          return
         }
+        if (onContainerResize !== undefined) {
+          onContainerResize()
+          return
+        }
+        const ratio =
+          typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
+        this.resize(entry.contentRect.width, entry.contentRect.height, ratio)
       })
       this.observer.observe(this.container)
     }

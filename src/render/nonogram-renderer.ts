@@ -28,6 +28,8 @@ const NUMBER_DEFAULT_COLOR = '#ffffff'
 export interface NonogramRendererOptions {
   /** Element that will own the canvas (created and appended here). */
   readonly container?: HTMLElement
+  /** Facade sizing callback, forwarded to the base class (Task 4.4). */
+  readonly onContainerResize?: () => void
   /** Existing canvas to draw on, instead of creating one (test seam). */
   readonly canvas?: HTMLCanvasElement
   /** The composed core model; the renderer only reads it. */
@@ -81,6 +83,10 @@ export class NonogramRenderer extends CanvasRenderer {
     }
     super({
       canvas,
+      ...(options.container !== undefined ? { container: options.container } : {}),
+      ...(options.onContainerResize !== undefined
+        ? { onContainerResize: options.onContainerResize }
+        : {}),
       columns: options.puzzle.settings.width,
       rows: options.puzzle.settings.height,
       offsetColumns: options.puzzle.settings.horizontalNumbersLength,

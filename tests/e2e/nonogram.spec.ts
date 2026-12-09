@@ -287,7 +287,7 @@ test.describe('pointer input (mouse)', () => {
   test('palette buttons and the C key switch colors on a multi-color puzzle', async ({ page }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.loadMario())
-    const buttons = page.locator('#board button')
+    const buttons = page.locator('#board [aria-label="Color palette"] button')
     await expect(buttons).toHaveCount(3)
     await expect(buttons.nth(0)).toHaveAttribute('aria-pressed', 'true')
 
@@ -414,5 +414,54 @@ test.describe('pointer input (touch)', () => {
     const moves = await page.evaluate(() => window.harness.receivedMoves())
     expect(moves.map((move) => move.action)).toEqual(['MARK'])
     expect(moves[0]?.squares.map((square) => square.i)).toEqual([1, 2])
+  })
+
+  test('zoom buttons scale the canvas once, without per-cell DOM writes', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+    const before = await page.evaluate(() => window.harness.canvasSize())
+    expect(before.cssWidth).toBe(640)
+    const nodesBefore = await page.evaluate(() => document.querySelectorAll('#board *').length)
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await expect.poll(async () => page.evaluate(() => window.harness.getZoom())).toBe(1.25)
+    const zoomed = await page.evaluate(() => window.harness.canvasSize())
+    expect(zoomed.cssWidth).toBe(800)
+    expect(Math.abs(zoomed.cssHeight - before.cssHeight * 1.25)).toBeLessThanOrEqual(1)
+    await expect(page.getByRole('button', { name: 'Reset zoom' })).toHaveText('125%')
+    // Zoom is one canvas resize: no node per cell is created or
+    // rewritten (the v1 O(grid) attribute rewrite is gone).
+    expect(await page.locator('#board canvas').count()).toBe(1)
+    expect(await page.evaluate(() => document.querySelectorAll('#board *').length)).toBe(
+      nodesBefore,
+    )
+    // Painting after zoom still hits the intended cell.
+    const point = await cellPoint(page, 2, 2)
+    await page.mouse.click(point.x, point.y)
+    await expect
+      .poll(async () => (await page.evaluate(() => window.harness.getState())).cells[42])
+      .toBe(1)
+    await page.getByRole('button', { name: 'Zoom out' }).click()
+    await expect.poll(async () => page.evaluate(() => window.harness.getZoom())).toBe(1)
+    expect((await page.evaluate(() => window.harness.canvasSize())).cssWidth).toBe(640)
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await page.getByRole('button', { name: 'Reset zoom' }).click()
+    await expect.poll(async () => page.evaluate(() => window.harness.getZoom())).toBe(1)
+    expect((await page.evaluate(() => window.harness.canvasSize())).cssWidth).toBe(640)
+  })
+
+  test('setZoom scales and clamps; maximize/minimize keep v1 example steps', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+    await page.evaluate(() => window.harness.setZoom(2))
+    expect((await page.evaluate(() => window.harness.canvasSize())).cssWidth).toBe(1280)
+    await page.evaluate(() => window.harness.maximize(5))
+    expect(await page.evaluate(() => window.harness.getZoom())).toBeCloseTo(2.25)
+    await page.evaluate(() => window.harness.minimize(5))
+    expect(await page.evaluate(() => window.harness.getZoom())).toBeCloseTo(2)
+    await page.evaluate(() => window.harness.setZoom(100))
+    expect(await page.evaluate(() => window.harness.getZoom())).toBe(8)
+    await expect(page.getByRole('button', { name: 'Zoom in' })).toBeDisabled()
+    await page.evaluate(() => window.harness.setZoom(1))
+    expect((await page.evaluate(() => window.harness.canvasSize())).cssWidth).toBe(640)
   })
 })
