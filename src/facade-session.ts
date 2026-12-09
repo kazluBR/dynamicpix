@@ -64,6 +64,16 @@ export class StubRenderer implements Renderer {
   }
 }
 
+/**
+ * Zoom factor bounds (Task 4.4). The minimum keeps the v1 floor of
+ * a 1px cell at the natural 20px size (factor 0.05); the maximum
+ * keeps the backing store bounded on large boards. `setZoom`
+ * clamps into this range instead of throwing, so button steps and
+ * the deprecated `maximize`/`minimize` wrappers can simply ask.
+ */
+export const MIN_ZOOM = 0.05
+export const MAX_ZOOM = 8
+
 /** Options every facade shares; each facade adds its own callbacks. */
 export interface FacadeSessionOptions {
   readonly container: HTMLElement
@@ -209,13 +219,17 @@ export class FacadeSession {
     this.container.dispatchEvent(new CustomEvent<Move>('receiveMove', { detail: move }))
   }
 
+  /**
+   * Stores the zoom factor, clamped to [MIN_ZOOM, MAX_ZOOM]. Does
+   * not redraw: the facade resizes the renderer, which redraws
+   * exactly once (Task 4.4 acceptance criterion).
+   */
   setZoom(factor: number): void {
     this.assertAlive()
     if (!Number.isFinite(factor) || factor <= 0) {
       throw new RangeError(`Zoom factor must be a positive number, got ${factor}.`)
     }
-    this.zoom = factor
-    this.renderer.draw(null)
+    this.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, factor))
   }
 
   destroy(): void {

@@ -114,6 +114,7 @@ src/
     canvas-renderer.ts     # base: DPR, dirty-region, resize
     nonogram-renderer.ts   # nonogram drawing
     color-palette.ts       # HTML color palette buttons (multi-color)
+    zoom-controls.ts       # HTML zoom buttons (canvas scale)
     editor-renderer.ts     # editor drawing
   input/                   # input — translates events into domain commands
     pointer.ts             # InputHandler contract + pure pointer translation (no listeners)

@@ -10,10 +10,12 @@
 // points, generating JSON) live in `src/editor.ts`.
 //
 // Since Task 4.2 the facade attaches the real Canvas renderer
-// (`src/render/nonogram-renderer.ts`) on init, and since Task 4.3
+// (`src/render/nonogram-renderer.ts`) on init, since Task 4.3
 // it also attaches the Pointer Events handler
 // (`src/input/pointer-handler.ts`) plus an HTML color palette for
-// multi-color puzzles, so the game is playable with mouse, touch
+// multi-color puzzles, and since Task 4.4 HTML zoom controls scale
+// the canvas (`setZoom`, with `maximize`/`minimize` as deprecated
+// wrappers), so the game is playable with mouse, touch
 // and pen. In DOM-free environments the recording stub stays,
 // keeping the facade usable and testable without a browser.
 // Locally originated moves are reported through `emitMove`
@@ -32,6 +34,7 @@ import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
 import { ColorPalette } from './render/color-palette.js'
 import { NonogramRenderer } from './render/nonogram-renderer.js'
+import { ZoomControls, ZOOM_STEP } from './render/zoom-controls.js'
 
 export interface NonogramOptions {
   readonly container: HTMLElement
@@ -61,6 +64,13 @@ export class Nonogram {
   private renderer: NonogramRenderer | null = null
   private pointerHandler: PointerHandler | null = null
   private palette: ColorPalette | null = null
+  private zoomControls: ZoomControls | null = null
+  /**
+   * Canvas width in CSS pixels at zoom 1: the container fit width
+   * when the host page gives one, else the natural v1 size. The
+   * canvas is `baseWidth * zoom` wide (Task 4.4).
+   */
+  private baseWidth = 0
   private gesture: LocalGesture | null = null
   private puzzle: PuzzleJson | null = null
   private wasValid = false
@@ -104,8 +114,12 @@ export class Nonogram {
       model: this.session.requireModel(),
       puzzle,
       showErrorsImmediately: this.showErrorsImmediately,
+      // The facade owns sizing (fit width × zoom); the renderer's
+      // ResizeObserver only reports that the container changed.
+      onContainerResize: (): void => this.resizeRenderer(),
     })
     this.renderer = renderer
+    this.baseWidth = 0
     this.session.setRenderer(renderer)
     this.resizeRenderer()
     this.attachInput(renderer, puzzle)
@@ -148,14 +162,22 @@ export class Nonogram {
       this.selectColor(index),
     )
     this.palette?.refresh(this.session.selectedColor)
+    this.zoomControls = new ZoomControls(this.container, canvas, {
+      onZoomIn: (): void => this.setZoom(this.session.zoom * ZOOM_STEP),
+      onZoomOut: (): void => this.setZoom(this.session.zoom / ZOOM_STEP),
+      onZoomReset: (): void => this.setZoom(1),
+    })
+    this.zoomControls.refresh(this.session.zoom)
   }
 
-  /** Detaches pointer input and removes the palette, if present. */
+  /** Detaches pointer input and removes palette/zoom controls. */
   private detachInput(): void {
     this.pointerHandler?.detach()
     this.pointerHandler = null
     this.palette?.destroy()
     this.palette = null
+    this.zoomControls?.destroy()
+    this.zoomControls = null
   }
 
   /** Selects a palette color by index (1 is the first paintable color). */
@@ -245,6 +267,14 @@ export class Nonogram {
     this.notifyIfFinished()
   }
 
+  /**
+   * Sizes the canvas to `baseWidth * zoom` (height by aspect) and
+   * redraws exactly once through `renderer.resize`. The base width
+   * is the container fit width when the host page gives one, else
+   * the natural v1 size; zoom 1 therefore reproduces the Task 4.2
+   * fit, and zooming in grows the canvas past the container (the
+   * page scrolls) instead of being absorbed by the fit.
+   */
   private resizeRenderer(): void {
     const renderer = this.renderer
     const puzzle = this.puzzle
@@ -254,10 +284,34 @@ export class Nonogram {
     const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width
     const totalRows = puzzle.settings.verticalNumbersLength + puzzle.settings.height
     const containerWidth = this.container.clientWidth
-    const width =
-      containerWidth > 0 ? containerWidth : totalColumns * BASE_CELL_SIZE * this.session.zoom
+    if (containerWidth > 0) {
+      // A shrink-wrapping container reports the zoomed canvas width
+      // back through the ResizeObserver; adopting it as the new
+      // base would compound the zoom on every notification.
+      const isZoomEcho =
+        this.baseWidth > 0 &&
+        Math.abs(containerWidth - this.baseWidth * this.session.zoom) < 1 &&
+        Math.abs(containerWidth - this.baseWidth) >= 1
+      if (!isZoomEcho) {
+        this.baseWidth = containerWidth
+      }
+    } else if (this.baseWidth === 0) {
+      this.baseWidth = totalColumns * BASE_CELL_SIZE
+    }
+    const width = this.baseWidth * this.session.zoom
     const height = (width * totalRows) / totalColumns
     const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
+    // The ResizeObserver also fires for height-only changes (the
+    // zoomed canvas growing the container); skip no-op resizes so
+    // zoom and container changes redraw exactly once.
+    const current = renderer.getState()
+    if (
+      Math.abs(current.cssWidth - width) < 0.01 &&
+      Math.abs(current.cssHeight - height) < 0.01 &&
+      current.dpr === dpr
+    ) {
+      return
+    }
     renderer.resize(width, height, dpr)
   }
 
@@ -355,24 +409,43 @@ export class Nonogram {
     this.session.requireModel().unfreeze()
   }
 
-  /** Sets the zoom factor (1 is the natural size) and redraws once. */
+  /**
+   * Sets the zoom factor and redraws exactly once (Task 4.4).
+   * Semantics: 1 is the base size — the container fit width when
+   * the host page gives one, else the natural v1 cell size (20px).
+   * The canvas CSS size scales by the factor (zooming in grows it
+   * past the container; the page scrolls), composing with DPR,
+   * hit-testing and pointer painting, which all derive from the
+   * renderer's cell size. The factor is clamped to [0.05, 8];
+   * non-positive or non-finite factors throw `RangeError`.
+   */
   setZoom(factor: number): void {
     this.session.setZoom(factor)
-    // With a container-sized canvas the zoom is absorbed by the fit;
-    // at natural size it scales the canvas (full zoom wiring is
-    // Task 4.4).
+    this.zoomControls?.refresh(this.session.zoom)
+    if (this.renderer === null) {
+      // DOM-free: keep the stub observable with a single redraw.
+      this.session.renderer.draw(null)
+      return
+    }
     this.resizeRenderer()
+  }
+
+  /** Current zoom factor (1 is the base size). */
+  getZoom(): number {
+    return this.session.zoom
   }
 
   /**
    * @deprecated Use `setZoom`. Kept as a wrapper until the
    * documented removal (migration guide, Phase 7): v1 grew the
-   * cell size (default 20) by `value`, so the zoom factor grows by
-   * `value / 20` — one redraw, never the v1 O(grid) attribute
-   * rewrite.
+   * cell size (default 20) by `value` pixels — the examples call
+   * `maximize(5)` — so the zoom factor grows by `value / 20`,
+   * exactly at natural size and proportionally under container
+   * fit. One canvas resize and redraw, never the v1 O(grid)
+   * attribute rewrite.
    */
   maximize(value: number): void {
-    this.session.setZoom(this.session.zoom + value / 20)
+    this.setZoom(this.session.zoom + (value || 1) / BASE_CELL_SIZE)
   }
 
   /**
@@ -382,9 +455,9 @@ export class Nonogram {
    * ignored, as in v1.
    */
   minimize(value: number): void {
-    const next = this.session.zoom - value / 20
+    const next = this.session.zoom - (value || 1) / BASE_CELL_SIZE
     if (next >= 0.05) {
-      this.session.setZoom(next)
+      this.setZoom(next)
     }
   }
 

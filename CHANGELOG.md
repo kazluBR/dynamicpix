@@ -314,6 +314,36 @@ the editor is at 1.2.3.
   grows from 7 to 14 tests in real Chrome (mouse click/drag/right-
   click, palette + `C` key, freeze, solve + `onFinish`, destroy
   detach, touch tap/drag, long-press mark drag).
+- Zoom as canvas scale (Task 4.4): `Nonogram.setZoom(factor)`
+  scales the single canvas and redraws exactly once — never the
+  v1 `maximize`/`minimize` O(grid) attribute rewrite. Factor
+  semantics: 1 is the base size (the container fit width when the
+  host page gives one, else the natural v1 20px cell); zooming in
+  grows the canvas past the container instead of being absorbed
+  by the fit, and composes with DPR, hit-testing and pointer
+  painting, which all derive from the renderer cell size. The
+  factor is clamped to [0.05, 8] (the minimum keeps the v1 1px
+  cell floor at natural size); non-positive or non-finite factors
+  still throw `RangeError`. New `getZoom()` exposes the current
+  factor. HTML zoom controls (`src/render/zoom-controls.ts`, real
+  buttons like the Task 4.3 palette: out, reset with percentage,
+  in; step ×1.25, disabled at the bounds) are attached on `init`
+  and removed on `destroy`; pinch zoom remains Phase 6.
+  `maximize(value)`/`minimize(value)` are kept as deprecated
+  wrappers over `setZoom` (factor ± `value / 20`, so the v1
+  example calls `maximize(5)`/`minimize(5)` step by 0.25;
+  `minimize` still ignores a step that would cross the 0.05
+  floor) until the documented removal in the Phase 7 migration
+  guide. The facade now owns sizing: the renderer's
+  `ResizeObserver` reports container changes through
+  `onContainerResize` and the facade recomputes fit width × zoom
+  (with a guard against shrink-wrapping containers echoing the
+  zoomed canvas width back as a new base, and no-op resize
+  suppression so each change redraws once). Tests: 1 new unit
+  test (clamp and wrapper steps; 249 unit tests passing); E2E
+  grows from 14 to 16 (zoom buttons scale/reset with unchanged
+  DOM node count and correct painting after zoom; `setZoom`
+  scaling/clamping and `maximize(5)`/`minimize(5)` steps).
 
 ### Changed
 
