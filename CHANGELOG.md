@@ -122,6 +122,32 @@ the editor is at 1.2.3.
   hit-test positions consumed by the core model with `null` outside
   the grid, and an incomplete renderer rejected at compile time);
   172 tests passing in total.
+- Pointer input contract and pure translation (Task 3.3):
+  `src/input/pointer.ts` with the `InputCommand` /
+  `InputCommandKind` types from spec section 2.4, the `InputHandler`
+  attach/detach contract, and `translatePointerInput`, a pure
+  function from a DOM-free pointer snapshot (coordinates, button,
+  buttons bitmask, modifiers, pointer type, phase) plus explicit
+  context (grid geometry, selected color, dragging and long-press
+  state) to an `InputCommand` or `null`. Primary button paints,
+  secondary button and touch long-press mark, pen eraser unmarks,
+  Ctrl/Meta + primary marks, an active drag reports `drag` cells,
+  and points outside the grid (including clue areas) return `null`.
+  No listeners yet: the concrete Pointer Events handler, with
+  pointer capture and long-press timing, arrives in Phase 4
+  (`src/input/pointer-handler.ts`). Naming divergence from spec
+  section 2.4, recorded: section 2.4 calls the attach/detach
+  contract `PointerHandler` in `pointer-handler.ts`, while Task 3.3
+  asks for interface plus pure translation in `pointer.ts`; the
+  contract is named `InputHandler` here, keeping `PointerHandler`
+  free for the concrete Phase 4 listener class. `AGENTS.md`
+  structure updated with `src/input/pointer.ts` and
+  `tests/input/*.test.ts`.
+- 13 pointer translation tests in `tests/input/pointer.test.ts`
+  (mouse, touch and pen painting/marking/unmarking, drag, outside
+  the grid, gesture ends, invalid geometry, command-to-move-action
+  mapping, and the `InputHandler` contract);
+  185 tests passing in total.
 
 ### Changed
 

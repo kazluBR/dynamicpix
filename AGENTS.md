@@ -106,6 +106,7 @@ src/
     nonogram-renderer.ts   # nonogram drawing
     editor-renderer.ts     # editor drawing
   input/                   # input — translates events into domain commands
+    pointer.ts             # InputHandler contract + pure pointer translation (no listeners)
     pointer-handler.ts     # Pointer Events (mouse, touch, pen)
     keyboard.ts            # keyboard (arrows, Space/Enter, X, Ctrl+Z)
   a11y/                    # accessibility — ARIA layer + text fallback
@@ -117,6 +118,7 @@ src/
 tests/
   core/*.test.ts           # unit tests for the model (Vitest)
   render/*.test.ts         # renderer tests
+  input/*.test.ts          # pure input translation tests
   e2e/*.spec.ts            # Playwright: play, edit, a11y, responsive, multi-instance
   fixtures/*.json          # mario.json, pikachu.json, state-v1.json
 bench/                     # benchmark harness (not production code)
