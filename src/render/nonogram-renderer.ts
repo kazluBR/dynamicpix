@@ -9,8 +9,9 @@
 // load-bearing), a validated line fades its clue squares and bolds
 // the numbers in the run color, marks are a gray bullet and errors
 // an inverted-color cross. This class reads the model; it never
-// changes domain state, and pointer painting itself is Task 4.3 —
-// here hover only moves the highlight.
+// changes domain state. Pointer input (including the hover that
+// moves the highlight) belongs to `src/input/pointer-handler.ts`
+// (Task 4.3); the facade forwards hover cells to `setHighlight`.
 
 import type { PuzzleModel } from '../core/model.js'
 import type { CellPosition, Clue, PuzzleJson } from '../core/types.js'
@@ -66,8 +67,6 @@ export class NonogramRenderer extends CanvasRenderer {
   private readonly model: PuzzleModel
   private readonly puzzle: PuzzleJson
   private readonly showErrorsImmediately: boolean
-  private readonly canvasElement: HTMLCanvasElement
-  private readonly hoverAbort = new AbortController()
   private highlight: CellPosition | null = null
   private readonly validRows: boolean[]
   private readonly validColumns: boolean[]
@@ -88,18 +87,12 @@ export class NonogramRenderer extends CanvasRenderer {
       offsetRows: options.puzzle.settings.verticalNumbersLength,
       ...(options.debug !== undefined ? { debug: options.debug } : {}),
     })
-    this.canvasElement = canvas
     this.model = options.model
     this.puzzle = options.puzzle
     this.showErrorsImmediately = options.showErrorsImmediately ?? false
     this.validRows = new Array<boolean>(this.rows).fill(false)
     this.validColumns = new Array<boolean>(this.columns).fill(false)
     this.refreshValidation(null)
-    // Hover highlight only; painting input is Task 4.3. One listener
-    // set on the canvas, removed by destroy() via the AbortSignal.
-    const signal = this.hoverAbort.signal
-    canvas.addEventListener('pointermove', (event) => this.onHover(event), { signal })
-    canvas.addEventListener('pointerleave', () => this.setHighlight(null), { signal })
   }
 
   /** The cell under the pointer, or null. Exposed for tests/debug. */
@@ -128,11 +121,6 @@ export class NonogramRenderer extends CanvasRenderer {
   override draw(dirty: DirtyRegion | null): void {
     this.refreshValidation(dirty)
     super.draw(dirty)
-  }
-
-  override destroy(): void {
-    this.hoverAbort.abort()
-    super.destroy()
   }
 
   protected paintBackdrop(
@@ -186,20 +174,6 @@ export class NonogramRenderer extends CanvasRenderer {
       ctx.textBaseline = 'middle'
       ctx.fillText('✕', x + size / 2, y + size / 2)
     }
-  }
-
-  private onHover(event: PointerEvent): void {
-    const rect = this.canvasElement.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) {
-      return
-    }
-    // The canvas may be CSS-scaled by the host page; map back to the
-    // renderer's CSS-pixel geometry before the O(1) hit-test.
-    const scaleX = this.cssWidth > 0 ? this.cssWidth / rect.width : 1
-    const scaleY = this.cssHeight > 0 ? this.cssHeight / rect.height : 1
-    this.setHighlight(
-      this.hitTest((event.clientX - rect.left) * scaleX, (event.clientY - rect.top) * scaleY),
-    )
   }
 
   /** Repaints the full row and column bands through a cell. */

@@ -1,4 +1,4 @@
-// E2E harness page (Task 4.2): exposes the Nonogram facade and a
+// E2E harness page (Tasks 4.2-4.3): exposes the Nonogram facade and a
 // deterministic puzzle generator on `window` so Playwright can drive
 // the real Canvas renderer in a real browser. Test-only code; it is
 // never part of the published library.
@@ -24,6 +24,10 @@ interface Harness {
   relayToSecond(move: Move): void
   secondState(): PuzzleState
   receivedMoves(): Move[]
+  finishCount(): number
+  freeze(): void
+  unfreeze(): void
+  destroy(): void
   canvasSize(): { width: number; height: number; cssWidth: number; cssHeight: number }
   cellCenter(i: number, j: number): { x: number; y: number }
   cellBorder(i: number, j: number): { x: number; y: number }
@@ -79,6 +83,7 @@ let game: Nonogram | null = null
 let second: Nonogram | null = null
 let puzzle: PuzzleJson | null = null
 const received: Move[] = []
+let finishes = 0
 container.addEventListener('receiveMove', (event) => {
   received.push((event as CustomEvent<Move>).detail)
 })
@@ -116,8 +121,15 @@ const harness: Harness = {
   create(size, showErrorsImmediately = false) {
     game?.destroy()
     received.length = 0
+    finishes = 0
     puzzle = generatedPuzzle(size)
-    game = new Nonogram({ container, showErrorsImmediately })
+    game = new Nonogram({
+      container,
+      showErrorsImmediately,
+      onFinish: (): void => {
+        finishes++
+      },
+    })
     game.init(puzzle)
   },
   createSecond(size) {
@@ -128,8 +140,15 @@ const harness: Harness = {
   loadMario() {
     game?.destroy()
     received.length = 0
+    finishes = 0
     puzzle = JSON.parse(marioFixtureText) as PuzzleJson
-    game = new Nonogram({ container, showErrorsImmediately: true })
+    game = new Nonogram({
+      container,
+      showErrorsImmediately: true,
+      onFinish: (): void => {
+        finishes++
+      },
+    })
     game.init(puzzle)
   },
   paint(i, j) {
@@ -181,6 +200,19 @@ const harness: Harness = {
   },
   receivedMoves() {
     return received
+  },
+  finishCount() {
+    return finishes
+  },
+  freeze() {
+    requireGame().freeze()
+  },
+  unfreeze() {
+    requireGame().unfreeze()
+  },
+  destroy() {
+    game?.destroy()
+    game = null
   },
   canvasSize() {
     const element = canvas()

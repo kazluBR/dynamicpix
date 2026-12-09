@@ -289,9 +289,11 @@ describe('NonogramRenderer layout', () => {
     expect(cleared.length).toBe(0)
   })
 
-  it('destroy removes hover listeners and the canvas, idempotently', () => {
+  it('owns no pointer listeners (input is Task 4.3) and destroy removes the canvas', () => {
     const { canvas, renderer } = setup()
-    expect(canvas.listenerCount('pointermove')).toBe(1)
+    // Hover/painting listeners belong to PointerHandler; the facade
+    // forwards hover cells to setHighlight.
+    expect(canvas.listenerCount('pointermove')).toBe(0)
     renderer.destroy()
     renderer.destroy()
     expect(canvas.listenerCount('pointermove')).toBe(0)

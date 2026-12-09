@@ -1,4 +1,5 @@
-// E2E tests for the Canvas nonogram renderer (Task 4.2), in a real
+// E2E tests for the Canvas nonogram renderer (Task 4.2) and the
+// Pointer Events input (Task 4.3), in a real
 // browser against tests/e2e/harness.html.
 //
 // Visual regression approach: screenshots are captured and attached
@@ -18,6 +19,19 @@ const BLACK = [0, 0, 0, 255]
 async function openHarness(page: Page): Promise<void> {
   await page.goto('/tests/e2e/harness.html')
   await page.waitForFunction(() => window.harness !== undefined)
+}
+
+/** Page coordinates of a cell center (canvas offset included). */
+async function cellPoint(page: Page, i: number, j: number): Promise<{ x: number; y: number }> {
+  const box = await page.locator('#board canvas').boundingBox()
+  if (box === null) {
+    throw new Error('canvas bounding box missing')
+  }
+  const center = await page.evaluate(
+    (cell: { i: number; j: number }) => window.harness.cellCenter(cell.i, cell.j),
+    { i, j },
+  )
+  return { x: box.x + center.x, y: box.y + center.y }
 }
 
 test.describe('nonogram Canvas renderer', () => {
@@ -189,5 +203,216 @@ test.describe('device pixel ratio', () => {
     expect(canvasSize.width).toBe(1280)
     // clientHeight rounds the fractional CSS height; allow 1px.
     expect(Math.abs(canvasSize.height - canvasSize.cssHeight * 2)).toBeLessThanOrEqual(1)
+  })
+})
+
+test.describe('pointer input (mouse)', () => {
+  test('click paints, drag paints the path as one move, undo reverts the drag', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+
+    // Moving without a button held never paints.
+    const hoverStart = await cellPoint(page, 0, 1)
+    const hoverEnd = await cellPoint(page, 3, 1)
+    await page.mouse.move(hoverStart.x, hoverStart.y)
+    await page.mouse.move(hoverEnd.x, hoverEnd.y, { steps: 5 })
+    await page.waitForTimeout(50)
+    let state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells.slice(20, 24)).toEqual([0, 0, 0, 0])
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toEqual([])
+
+    // Drag across row 0: every path cell paints, one history entry,
+    // one receiveMove with all squares.
+    const start = await cellPoint(page, 0, 0)
+    const end = await cellPoint(page, 3, 0)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 3 })
+    await page.mouse.up()
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells.slice(0, 4)).toEqual([1, 1, 1, 1])
+    expect(state.historyLength).toBe(2)
+    const moves = await page.evaluate(() => window.harness.receivedMoves())
+    expect(moves).toHaveLength(1)
+    expect(moves[0]?.action).toBe('PAINT')
+    expect(moves[0]?.squares.map((square) => square.i)).toEqual([0, 1, 2, 3])
+
+    await page.evaluate(() => window.harness.undo())
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells.slice(0, 4)).toEqual([0, 0, 0, 0])
+    await page.evaluate(() => window.harness.redo())
+
+    // Clicking a painted cell with the selected color erases it.
+    await page.mouse.click(start.x, start.y)
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells[0]).toBe(0)
+    expect(state.cells[1]).toBe(1)
+  })
+
+  test('right click marks and unmarks; marking paint clears it and relays exactly', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => {
+      window.harness.create(20)
+      window.harness.createSecond(20)
+    })
+    const cell = await cellPoint(page, 2, 2)
+    await page.mouse.click(cell.x, cell.y, { button: 'right' })
+    let state = await page.evaluate(() => window.harness.getState())
+    expect(state.marks[42]).toBe(true)
+    expect(state.cells[42]).toBe(0)
+    await page.mouse.click(cell.x, cell.y, { button: 'right' })
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.marks[42]).toBe(false)
+
+    // Paint, then right-click the painted cell: paint clears, mark
+    // lands, and relaying every emitted move reproduces the board.
+    await page.mouse.click(cell.x, cell.y)
+    await page.mouse.click(cell.x, cell.y, { button: 'right' })
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells[42]).toBe(0)
+    expect(state.marks[42]).toBe(true)
+    const moves = await page.evaluate(() => window.harness.receivedMoves())
+    for (const move of moves) {
+      await page.evaluate((m) => window.harness.relayToSecond(m), move)
+    }
+    const second = await page.evaluate(() => window.harness.secondState())
+    expect(second.cells).toEqual(state.cells)
+    expect(second.marks).toEqual(state.marks)
+  })
+
+  test('palette buttons and the C key switch colors on a multi-color puzzle', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.loadMario())
+    const buttons = page.locator('#board button')
+    await expect(buttons).toHaveCount(3)
+    await expect(buttons.nth(0)).toHaveAttribute('aria-pressed', 'true')
+
+    // Select blue (index 2) from the palette and paint with it.
+    await buttons.nth(1).click()
+    await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'true')
+    const first = await cellPoint(page, 0, 0)
+    await page.mouse.click(first.x, first.y)
+    let state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells[0]).toBe(2)
+
+    // C cycles to yellow (index 3); Shift+C cycles back to blue.
+    await page.locator('#board canvas').focus()
+    await page.keyboard.press('c')
+    await expect(buttons.nth(2)).toHaveAttribute('aria-pressed', 'true')
+    const secondCell = await cellPoint(page, 1, 0)
+    await page.mouse.click(secondCell.x, secondCell.y)
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells[1]).toBe(3)
+    await page.keyboard.press('Shift+C')
+    await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('freeze blocks painting, solving fires onFinish once and locks input', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(2))
+    const first = await cellPoint(page, 0, 0)
+    await page.evaluate(() => window.harness.freeze())
+    await page.mouse.click(first.x, first.y)
+    let state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells[0]).toBe(0)
+    await page.evaluate(() => window.harness.unfreeze())
+
+    // The generated 2x2 solution paints every cell.
+    await page.mouse.click(first.x, first.y)
+    const remaining: [number, number][] = [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ]
+    for (const [i, j] of remaining) {
+      const point = await cellPoint(page, i, j)
+      await page.mouse.click(point.x, point.y)
+    }
+    expect(await page.evaluate(() => window.harness.checkResult())).toBe('valid')
+    expect(await page.evaluate(() => window.harness.finishCount())).toBe(1)
+
+    // Solved boards ignore further painting input (v1 behavior).
+    await page.mouse.click(first.x, first.y)
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells[0]).toBe(1)
+    expect(await page.evaluate(() => window.harness.finishCount())).toBe(1)
+  })
+
+  test('destroy detaches input and removes canvas and palette', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.loadMario())
+    const cell = await cellPoint(page, 0, 0)
+    await page.mouse.click(cell.x, cell.y)
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toHaveLength(1)
+    await page.evaluate(() => window.harness.destroy())
+    await expect(page.locator('#board canvas')).toHaveCount(0)
+    await expect(page.locator('#board button')).toHaveCount(0)
+    await page.mouse.click(cell.x, cell.y)
+    await page.waitForTimeout(50)
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toHaveLength(1)
+  })
+})
+
+test.describe('pointer input (touch)', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('tap paints and a touch drag paints the path', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+    const tap = await cellPoint(page, 0, 0)
+    await page.touchscreen.tap(tap.x, tap.y)
+    await expect
+      .poll(async () => (await page.evaluate(() => window.harness.getState())).cells[0])
+      .toBe(1)
+
+    const client = await page.context().newCDPSession(page)
+    const start = await cellPoint(page, 0, 1)
+    const end = await cellPoint(page, 2, 1)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: start.x, y: start.y, id: 0 }],
+    })
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: end.x, y: end.y, id: 0 }],
+    })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect
+      .poll(async () => (await page.evaluate(() => window.harness.getState())).cells.slice(20, 23))
+      .toEqual([1, 1, 1])
+    const state = await page.evaluate(() => window.harness.getState())
+    expect(state.marks.slice(20, 23)).toEqual([false, false, false])
+  })
+
+  test('long-press marks instead of painting, and drags the mark', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+    const client = await page.context().newCDPSession(page)
+    const start = await cellPoint(page, 1, 1)
+    const end = await cellPoint(page, 2, 1)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: start.x, y: start.y, id: 0 }],
+    })
+    // Hold past the 500ms long-press threshold without moving.
+    await page.waitForTimeout(700)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: end.x, y: end.y, id: 0 }],
+    })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect
+      .poll(async () => {
+        const state = await page.evaluate(() => window.harness.getState())
+        return [state.cells[21], state.marks[21], state.cells[22], state.marks[22]]
+      })
+      .toEqual([0, true, 0, true])
+    const moves = await page.evaluate(() => window.harness.receivedMoves())
+    expect(moves.map((move) => move.action)).toEqual(['MARK'])
+    expect(moves[0]?.squares.map((square) => square.i)).toEqual([1, 2])
   })
 })
