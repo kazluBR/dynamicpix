@@ -3,8 +3,9 @@
 Reproducible benchmark for DynamicPix v2.0.0 (Phase 2, Task 2.1).
 
 The harness measures fixed scenarios with fixed metrics, so the v1
-baseline (Task 2.2) and the Canvas prototype (Task 2.3) are compared
-on the same puzzles, with the same definitions, through the same code
+baseline (Task 2.2), the Canvas prototype (Task 2.3) and the final
+Canvas renderer (Task 4.6, the Phase 4 gate) are compared on the
+same puzzles, with the same definitions, through the same code
 path. What varies between those tasks is only the **driver**: a
 `BenchmarkDriver` mounts an instance, paints cells, resizes it and
 reports how many DOM nodes it created. This directory ships the
@@ -13,7 +14,9 @@ driver (Task 2.2) runs in a real browser instead — see
 [Measuring the v1 baseline](#measuring-the-v1-baseline-browser-runner)
 — because the legacy code needs a real DOM/SVG implementation; the
 `canvas` driver (Task 2.3) joins it there — see
-[Measuring the Canvas prototype](#measuring-the-canvas-prototype-browser-runner).
+[Measuring the Canvas prototype](#measuring-the-canvas-prototype-browser-runner)
+— and so does the `canvas-v2` driver (Task 4.6) — see
+[Measuring the final renderer](#measuring-the-final-renderer-browser-runner).
 
 ## How to run
 
@@ -196,6 +199,77 @@ cost. The final renderer (Phase 4) drives the real model and adds
 the missing features; do not build on the prototype without review,
 and do not import it from `src/`.
 
+## Measuring the final renderer (browser runner)
+
+The `canvas-v2` driver (Task 4.6, the Phase 4 gate) measures the
+real thing: the `Nonogram` facade with the Canvas renderer
+(Tasks 4.1-4.2), Pointer Events wiring (Task 4.3), zoom
+(Task 4.4) and the v1 interaction parity of Task 4.5 (drag
+preview, pencil cursor, middle-button cycle), clues, validation,
+history and HTML controls included.
+It runs in the same Chrome, through the same browser runner, with
+the same scenarios, metric definitions and timing constants as the
+v1 baseline. The library is loaded from source through a Vite dev
+server the runner starts in-process — the same way the E2E harness
+loads it — serving `bench/canvas-v2.html`, whose entry
+(`bench/canvas-v2.ts`) exposes the measurement to the runner. Run
+it:
+
+```bash
+npm run bench:v2 -- --scenario 20
+npm run bench:v2 -- --scenario 50 --json
+```
+
+| Flag            | Values                                | Default     |
+| --------------- | ------------------------------------- | ----------- |
+| `--scenario`    | `20`, `30`, `50`, `editor-max`, `all` | `all`       |
+| `--driver`      | `canvas-v2`                           | `canvas-v2` |
+| `--json`        | (flag, no value)                      | off         |
+| `--help` / `-h` | (flag, no value)                      | —           |
+
+Every run writes `bench/results/canvas-v2.json` (the recorded gate
+numbers) and prints the same result, including `resizeRebuild`:
+the time of one zoom step growing the cell size by 1px, which
+redraws the whole board — the counterpart of the v1 `maximize(1)`
+step, recorded the same way so the two stay comparable. The gate
+conclusion and the v1 x prototype x final table live in ADR-001.
+
+How the `canvas-v2` driver maps the harness operations (see
+`bench/canvas-v2.ts`):
+
+- `mount`: `new Nonogram({ container })` + `init(puzzle)`, with the
+  container width set so the cell size equals the scenario
+  `settings.gridLength` (10px), clue area included — the same cell
+  size the v1 and prototype drivers mount at.
+- `paintCell`: the public `makeMove`, the same path the v1 driver
+  measures. It includes what a real v2 move costs: model update,
+  history snapshot, row/column band redraw and the finish check.
+- `drag`: real Pointer Events dispatched on the canvas — one
+  gesture per frame: `pointerdown`, moves across 4 cells (the
+  Task 4.5 preview segment), then `pointerup`, which flushes the
+  preview and commits it (model, one history entry, validation,
+  band redraw, finish check). That is the path a player actually
+  drags through, measured synchronously like the v1 drag, so the
+  numbers are throughput without vsync on both sides. In real use
+  the handler batches preview redraws per animation frame, so a
+  frame here is one preview redraw plus one commit for 4 painted
+  cells. Segments tile each row (leftover columns are skipped when
+  the width is not a multiple of 4); revisiting a segment toggles
+  it, exactly as a player's repeated drag would.
+- `resize`: zoom is the v2 resize (Task 4.4) — one `setZoom` to
+  the cell size that fits the harness container, one redraw. As
+  with the other drivers, the harness `resizeMs` median can land
+  on no-op steps when the integer cell size barely moves; the
+  `resizeRebuild` zoom step is the cost a user actually feels.
+- `domNodes`: every element the instance created in the container
+  — the canvas plus the palette and zoom buttons (9), bounded by
+  the controls, never by the grid. The v1 counts its svg plus
+  descendants; the prototype counts its single canvas.
+- `snapshot`: the facade `getState()`.
+- `editor-max` is measured as a 125x50 nonogram: the v1 measured
+  its editor class, and the v2 editor renderer is Phase 5, so the
+  scenario proves the play renderer at the editor's maximum grid.
+
 ## Determinism and comparability
 
 - **Puzzles are deterministic.** Every scenario puzzle is generated
@@ -222,8 +296,9 @@ code changes: the harness, the scenarios and the metric definitions
 stay fixed.
 
 That holds for drivers that can run in-process (the `model` driver).
-A driver that needs a real browser — the `v1` driver (Task 2.2) and
-the `canvas` driver (Task 2.3) — lives in the browser runner
+A driver that needs a real browser — the `v1` driver (Task 2.2), the
+`canvas` driver (Task 2.3) and the `canvas-v2` driver (Task 4.6) —
+lives in the browser runner
 (`bench/browser-bench.ts`) instead: same scenarios, same metric
 definitions, same timing constants imported from `bench/bench.ts`,
 with the measurement mirrored page-side (`runV1ScenarioInPage`).
@@ -234,7 +309,11 @@ Register it in `listBrowserDriverNames` there and run it with
 
 The `model` driver measures the Phase 1 core only — no rendering,
 no input handling, no browser. The `v1` driver (Task 2.2) adds the
-real DOM/SVG cost in Chrome, and the `canvas` driver (Task 2.3) adds
-the per-frame draw cost of the prototype. What remains unmeasured:
-Pointer Events input latency, DPR scaling and the accessibility
-layer — Phase 4 and Phase 6 concerns, measured when those land.
+real DOM/SVG cost in Chrome, the `canvas` driver (Task 2.3) adds
+the per-frame draw cost of the prototype, and the `canvas-v2`
+driver (Task 4.6) measures the final renderer end to end through
+the facade, drag preview included. What remains unmeasured:
+real input latency (synthetic pointer events measure handler and
+rendering cost, not the browser's input pipeline), DPR scaling
+above 1 and the accessibility layer — Phase 6 concerns, measured
+when those land.

@@ -26,6 +26,7 @@
     "bench": "tsx bench/bench.ts",
     "bench:v1": "tsx bench/browser-bench.ts",
     "bench:canvas": "tsx bench/browser-bench.ts --driver canvas",
+    "bench:v2": "tsx bench/browser-bench.ts --driver canvas-v2",
     "build": "tsc -p tsconfig.json && vite build",
     "dev": "vite",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" --no-error-on-unmatched-pattern",

@@ -29,13 +29,19 @@
 //
 // Usage: `npm run bench:v1 -- [--scenario <name|all>] [--json]` for
 // the v1 driver, `npm run bench:canvas` (or
-// `npm run bench:v1 -- --driver canvas`) for the Canvas prototype.
-// The results are written to `bench/results/v1-baseline.json` and
-// `bench/results/canvas-prototype.json` respectively, and printed
+// `npm run bench:v1 -- --driver canvas`) for the Canvas prototype,
+// and `npm run bench:v2` for the final Canvas renderer (Task 4.6
+// gate), which drives the real `Nonogram` facade from source
+// through a Vite dev server started in-process, like the E2E
+// harness. The results are written to
+// `bench/results/v1-baseline.json`,
+// `bench/results/canvas-prototype.json` and
+// `bench/results/canvas-v2.json` respectively, and printed
 // human-readable and as JSON (like `npm run bench`).
 
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
+import { createServer } from 'vite'
 import type { Browser, Page } from '@playwright/test'
 import { assertDefined } from '../src/core/assert.js'
 import type { PuzzleJson } from '../src/core/types.js'
@@ -51,6 +57,13 @@ import {
 import type { BenchmarkResult, ScenarioMetrics } from './bench.js'
 import { runCanvasScenarioInPage } from './canvas-prototype.js'
 import type { CanvasPrototypeFile, CanvasResizeRebuild } from './canvas-prototype.js'
+import type {
+  CanvasV2BenchGlobal,
+  CanvasV2File,
+  CanvasV2PageArgs,
+  CanvasV2PageResult,
+  CanvasV2ResizeRebuild,
+} from './canvas-v2.js'
 import { SCENARIOS, generatePuzzle, getScenario, listScenarioNames } from './puzzles.js'
 import type { ScenarioDefinition } from './puzzles.js'
 
@@ -98,9 +111,9 @@ interface LegacyEditor {
 declare const nonogram: new (config?: { size?: number }) => LegacyNonogram
 declare const editor: new (config?: { size?: number }) => LegacyEditor
 
-/** The browser drivers this runner knows: `v1` (Task 2.2) and `canvas` (Task 2.3). */
+/** The browser drivers: `v1` (2.2), `canvas` prototype (2.3), `canvas-v2` final renderer (4.6). */
 export function listBrowserDriverNames(): readonly string[] {
-  return ['v1', 'canvas']
+  return ['v1', 'canvas', 'canvas-v2']
 }
 
 /** Whether `name` is a driver this runner knows. */
@@ -453,6 +466,7 @@ function printBrowserUsage(): void {
     [
       'Usage: npm run bench:v1 -- [--scenario <name|all>] [--driver <name>] [--json]',
       '   or: npm run bench:canvas -- [--scenario <name|all>] [--json]',
+      '   or: npm run bench:v2 -- [--scenario <name|all>] [--json]',
       '',
       `Scenarios: ${listScenarioNames().join(', ')}, all (default: all)`,
       `Drivers: ${listBrowserDriverNames().join(', ')} (default: v1)`,
@@ -461,11 +475,13 @@ function printBrowserUsage(): void {
       '  (or set DYNAMICPIX_CHROME_PATH to the chrome binary).',
       '',
       'The v1 driver writes bench/results/v1-baseline.json,',
-      'the canvas driver writes bench/results/canvas-prototype.json.',
+      'the canvas driver writes bench/results/canvas-prototype.json,',
+      'the canvas-v2 driver writes bench/results/canvas-v2.json.',
       '',
       'Examples:',
       '  npm run bench:v1 -- --scenario 20',
       '  npm run bench:canvas -- --scenario editor-max --json',
+      '  npm run bench:v2 -- --scenario 50',
     ].join('\n'),
   )
 }
@@ -681,6 +697,99 @@ async function runCanvasBenchmark(
   }
 }
 
+/**
+ * Measures every given scenario with the final Canvas renderer
+ * (Task 4.6 gate): the real `Nonogram` facade, loaded from source
+ * through a Vite dev server started in-process (the E2E harness
+ * loads the library the same way), in the same Chrome and with the
+ * same timing constants as the v1 and prototype drivers.
+ */
+async function runCanvasV2Benchmark(
+  chromePath: string,
+  definitions: readonly ScenarioDefinition[],
+): Promise<CanvasV2File> {
+  const server = await createServer({
+    root: process.cwd(),
+    logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
+  })
+  await server.listen()
+  const address = server.httpServer?.address()
+  if (address === null || address === undefined || typeof address === 'string') {
+    await server.close()
+    throw new Error('CanvasV2: Vite dev server did not report a port.')
+  }
+  const browser: Browser = await chromium.launch({
+    executablePath: chromePath,
+    args: ['--no-sandbox'],
+  })
+  try {
+    const page: Page = await browser.newPage()
+    await page.goto(`http://127.0.0.1:${address.port}/bench/canvas-v2.html`)
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { __dynamicpixBenchV2?: CanvasV2BenchGlobal }).__dynamicpixBenchV2 !==
+        undefined,
+    )
+    const scenarios: ScenarioMetrics[] = []
+    const resizeRebuild: CanvasV2ResizeRebuild[] = []
+    for (const definition of definitions) {
+      const puzzle = generatePuzzle(definition.width, definition.height, definition.seed)
+      const pageArgs: CanvasV2PageArgs = {
+        puzzle,
+        scenarioName: definition.name,
+        width: definition.width,
+        height: definition.height,
+        timingRuns: TIMING_RUNS,
+        dragFrames: DRAG_FRAMES,
+        dragCellsPerFrame: DRAG_CELLS_PER_FRAME,
+        dragMinElapsedMs: DRAG_MIN_ELAPSED_MS,
+        undoMoves: UNDO_MOVES,
+        snapshotBytesPerCell: SNAPSHOT_BYTES_PER_CELL,
+      }
+      const result: CanvasV2PageResult = await page.evaluate(
+        (args: CanvasV2PageArgs): CanvasV2PageResult => {
+          const bench = (window as unknown as { __dynamicpixBenchV2?: CanvasV2BenchGlobal })
+            .__dynamicpixBenchV2
+          if (bench === undefined) {
+            throw new Error('CanvasV2: bench global missing in page.')
+          }
+          return bench.runScenario(args)
+        },
+        pageArgs,
+      )
+      scenarios.push({
+        scenario: result.scenario,
+        driver: result.driver,
+        width: result.width,
+        height: result.height,
+        mountMs: result.mountMs,
+        moveMs: result.moveMs,
+        dragFps: result.dragFps,
+        resizeMs: result.resizeMs,
+        domNodes: result.domNodes,
+        undoMemoryBytes: result.undoMemoryBytes,
+        undoMoves: result.undoMoves,
+      })
+      resizeRebuild.push({ scenario: result.scenario, ms: result.resizeRebuildMs })
+    }
+    return {
+      driver: 'canvas-v2',
+      environment: {
+        browser: 'Google Chrome for Testing',
+        browserVersion: browser.version(),
+        measuredAt: new Date().toISOString(),
+        command: 'npm run bench:v2',
+      },
+      scenarios,
+      resizeRebuild,
+    }
+  } finally {
+    await browser.close()
+    await server.close()
+  }
+}
+
 /** Measures every given scenario with the v1 driver (one page per legacy script). */
 async function runBrowserBenchmark(
   chromePath: string,
@@ -800,6 +909,21 @@ async function main(argv: readonly string[]): Promise<number> {
         console.log('--- JSON ---')
         console.log(JSON.stringify(prototype, null, 2))
         console.log('Results written to bench/results/canvas-prototype.json')
+      }
+      return 0
+    }
+    if (options.driver === 'canvas-v2') {
+      const gate = await runCanvasV2Benchmark(chromePath, definitions)
+      assertFiniteResult({ driver: gate.driver, scenarios: gate.scenarios })
+      writeFileSync(`${resultsDir}/canvas-v2.json`, `${JSON.stringify(gate, null, 2)}\n`)
+      const result: BenchmarkResult = { driver: gate.driver, scenarios: gate.scenarios }
+      if (options.json) {
+        console.log(JSON.stringify(gate, null, 2))
+      } else {
+        console.log(formatHuman(result))
+        console.log('--- JSON ---')
+        console.log(JSON.stringify(gate, null, 2))
+        console.log('Results written to bench/results/canvas-v2.json')
       }
       return 0
     }
