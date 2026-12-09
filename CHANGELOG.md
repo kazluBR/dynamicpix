@@ -207,10 +207,10 @@ the editor is at 1.2.3.
   decision recorded under Notes (Task 0.4): the CI warning that
   Node.js 20 is deprecated on the runners and the workflow kept
   Node 20 "until a decision to upgrade is recorded" — this is
-  that decision. The workflow side (current
-  `actions/checkout` / `actions/setup-node` majors and
-  `node-version-file: .nvmrc` in `.github/workflows/ci.yml`) is
-  committed by the maintainer on this branch, since the GitHub
+  that decision. The workflow side (`actions/checkout@v7` and
+  `actions/setup-node@v7`, both on the Node 24 action runtime,
+  plus `node-version-file: .nvmrc` in `.github/workflows/ci.yml`)
+  is committed by the maintainer on this branch, since the GitHub
   App has no Workflows permission. No dependency was upgraded
   in this task and `package-lock.json` is unchanged; toolchain
   modernization (ESLint, Vite, Vitest) is a separate task, now
