@@ -19,6 +19,7 @@
 
 import { createModel, toPuzzleJson } from './core/model.js'
 import { toCellIndex } from './core/parse.js'
+import { createPuzzleState } from './core/state.js'
 import type { CellIndex, PuzzleJson, PuzzleState } from './core/types.js'
 import { FacadeSession } from './facade-session.js'
 
@@ -92,13 +93,14 @@ export class Editor {
       horizontalNumbers: [],
       verticalNumbers: [],
     })
-    resized.loadState({
-      cells: points.flat().map((point) => toCellIndex(point, colors.length)),
-      marks,
-      width: value,
-      height: value,
-      historyLength: 0,
-    })
+    resized.loadState(
+      createPuzzleState(
+        points.flat().map((point) => toCellIndex(point, colors.length)),
+        value,
+        value,
+        marks,
+      ),
+    )
     this.session.gridLength = value
     this.session.replaceModel(resized)
     this.notifyChange()

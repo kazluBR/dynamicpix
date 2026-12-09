@@ -101,6 +101,7 @@ src/
     validate.ts            # incremental validation per row/column
     history.ts             # undo/redo by snapshot, with a limit (default 100)
     parse.ts               # input validation (parsePuzzle)
+    state.ts               # PuzzleState construction (single site, Task 3.5 gate)
   render/                  # Canvas 2D — 1 canvas per instance
     renderer.ts            # Renderer interface
     canvas-renderer.ts     # base: DPR, dirty-region, resize

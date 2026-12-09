@@ -26,6 +26,7 @@ import { History } from './core/history.js'
 import { createModel } from './core/model.js'
 import type { PuzzleModel } from './core/model.js'
 import { parsePuzzle, toCellIndex } from './core/parse.js'
+import { createPuzzleState } from './core/state.js'
 import type { CellIndex, Move, PuzzleJson, PuzzleState } from './core/types.js'
 import type { DirtyRegion, Renderer } from './render/renderer.js'
 
@@ -231,11 +232,5 @@ function pointsAsState(puzzle: PuzzleJson): PuzzleState {
       cells.push(toCellIndex(point, puzzle.colors.length))
     }
   }
-  return {
-    cells,
-    marks: Array.from({ length: width * height }, () => false),
-    width,
-    height,
-    historyLength: 0,
-  }
+  return createPuzzleState(cells, width, height)
 }

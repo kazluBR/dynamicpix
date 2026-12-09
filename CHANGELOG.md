@@ -174,6 +174,29 @@ the editor is at 1.2.3.
   history, `receiveMove` emission contract, `onFinish`
   transitions, `generateJson` v1 format, resize, palette,
   `onChange`, lifecycle errors); 203 tests passing in total.
+- Phase 3 duplication gate (Task 3.5): the whole `src/` surface
+  except `src/legacy/` (`nonogram.ts`, `editor.ts`,
+  `facade-session.ts`, `core/`, `render/`, `input/`) was scanned
+  for duplicated code — normalized duplicate-block search
+  (blocks of 4+ code lines across different files), identical-line
+  search, definition-name search — plus a manual review of the
+  functions extracted in Task 3.1 and of both facades. One real
+  duplication was found and fixed in this task: the `PuzzleState`
+  object literal was assembled independently in five places
+  (model `toState`, history defensive copy, saved-state parser,
+  facade session points-as-state, editor resize). Construction
+  now lives once in the new `src/core/state.ts`
+  (`createPuzzleState`, empty marks and zero history by default)
+  and every site goes through it. After the fix the block scan
+  finds a single remaining cross-file block: the `getState` /
+  `loadState` one-line delegations in the two facades — public
+  API surface delegating to the shared session, not duplicated
+  domain logic. No domain function exists in two places; the
+  facades hold only what is specific to each product. The full
+  verification record is under Notes (Phase 3 gate).
+- 3 state construction tests in `tests/core/state.test.ts`
+  (empty-marks/zero-history defaults, explicit marks and history,
+  arrays stored without copying); 206 tests passing in total.
 
 ### Changed
 
@@ -390,6 +413,60 @@ the editor is at 1.2.3.
   where they exist as deprecated wrappers over `setZoom`
   (factor steps of `value / 20`, the v1 default cell size, one
   redraw instead of the O(grid) attribute rewrite).
+- Phase 3 gate (Task 3.5): duplication verification complete —
+  objective O5 (zero duplicated domain logic between editor and
+  nonogram) is met. Method: normalized duplicate-block search
+  (4+ consecutive code lines, comments and blank lines ignored)
+  across every `src/` file except `src/legacy/`, identical-line
+  and definition-name searches, and manual review of the Task 3.1
+  extractions and both facades. Before the fix the scan found one
+  duplicated block of 6 lines — the empty-marks `PuzzleState`
+  literal in `src/core/parse.ts` and `src/facade-session.ts` —
+  and the same literal shape in three more sites
+  (`src/core/model.ts`, `src/core/history.ts`, `src/editor.ts`);
+  all five now construct state through `createPuzzleState` in
+  `src/core/state.ts`. The only block left after the fix is the
+  `getState` / `loadState` delegation pair shared by the two
+  facade APIs, which is interface surface over the shared
+  session, not domain logic. Same-name methods elsewhere are
+  interface implementations (`Renderer` stub), facade-to-session
+  delegations, or core operations the facades expose — each
+  behavior is implemented exactly once. Where every extracted
+  function lives now:
+  - grid, paint/mark/unmark, freeze/unfreeze, solve, palette
+    replacement (`setColors`), state object form
+    (`toState` / `loadState`) and editor JSON generation
+    (`toPuzzleJson`): `src/core/model.ts`
+    (`createModel` / `PuzzleModel`);
+  - clue computation: `src/core/clues.ts` (`computeClues`);
+  - line/board validation: `src/core/validate.ts`
+    (`validateCell` / `validateAll`);
+  - undo/redo history: `src/core/history.ts` (`History`);
+  - puzzle input validation and the v1 saved-state string pair:
+    `src/core/parse.ts` (`parsePuzzle`, `serializeState`,
+    `parseState`, `toCellIndex`);
+  - move relay domain half: `src/core/events.ts`
+    (`applyMove` / `revertMove`, exact `receiveMove` payload);
+  - `PuzzleState` construction: `src/core/state.ts`
+    (`createPuzzleState`, this gate);
+  - shared assertions: `src/core/assert.ts`
+    (`assertNever` / `assertDefined`);
+  - renderer contract: `src/render/renderer.ts`
+    (`Renderer` / `DirtyRegion`, no implementation yet);
+  - pointer translation: `src/input/pointer.ts`
+    (`translatePointerInput`, `InputHandler` contract);
+  - shared facade wiring (model + history composition, palette
+    selection, zoom, renderer stub, lifecycle):
+    `src/facade-session.ts` (internal);
+  - product-specific surface only: `src/nonogram.ts` (check,
+    solve, freeze, move relaying, `onFinish` / `onMove`, zoom)
+    and `src/editor.ts` (points as drawing, `setGridLength`,
+    `setPalette`, `generateJson`, `onChange`).
+  Validation on this branch: `npm ci`, `npx tsc --noEmit`,
+  `npm run lint` (0 errors), `npm test` (206 tests in 16 files)
+  and `npm run build` all green; the core still imports no DOM,
+  render or input module. Phase 3 is complete except Task 3.6
+  (Node 24 tooling migration), which runs next, before Phase 4.
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 

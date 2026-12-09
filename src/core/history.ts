@@ -29,6 +29,7 @@
 // history never grows without bound, even after thousands of moves.
 
 import { assertDefined } from './assert.js'
+import { createPuzzleState } from './state.js'
 import type { PuzzleState } from './types.js'
 
 // Extracted from src/legacy/nonogram.js #states/#addState/#recoverState
@@ -102,11 +103,11 @@ export class History {
 
 /** Defensive copy: the stored history must never share arrays with the caller. */
 function copyState(state: PuzzleState): PuzzleState {
-  return {
-    cells: [...state.cells],
-    marks: [...state.marks],
-    width: state.width,
-    height: state.height,
-    historyLength: state.historyLength,
-  }
+  return createPuzzleState(
+    [...state.cells],
+    state.width,
+    state.height,
+    [...state.marks],
+    state.historyLength,
+  )
 }
