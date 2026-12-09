@@ -31,6 +31,7 @@ import { toCellIndex } from './core/parse.js'
 import type { CellIndex, Move, PuzzleJson, PuzzleState, ValidationReport } from './core/types.js'
 import { validateAll } from './core/validate.js'
 import { FacadeSession } from './facade-session.js'
+import { KeyboardHandler } from './input/keyboard.js'
 import { LocalGesture } from './input/local-gesture.js'
 import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
@@ -83,6 +84,7 @@ export class Nonogram {
   private readonly cursor: NonogramCursor | undefined
   private renderer: NonogramRenderer | null = null
   private pointerHandler: PointerHandler | null = null
+  private keyboardHandler: KeyboardHandler | null = null
   private palette: ColorPalette | null = null
   private zoomControls: ZoomControls | null = null
   /**
@@ -178,11 +180,16 @@ export class Nonogram {
       onBatchEnd: (): void => this.drawDirtyBands(),
       onGestureEnd: (): void => this.finishLocalGesture(),
       onGestureCancel: (): void => this.cancelLocalGesture(),
-      onHover: (cell): void => renderer.setHighlight(cell),
+      onHover: (cell): void => {
+        renderer.setHighlight(cell)
+        renderer.setKeyboardFocus(null)
+        this.keyboardHandler?.syncFocus(cell)
+      },
       onCycleColor: (direction): void => this.cycleSelectedColor(direction),
     })
     this.pointerHandler = handler
     handler.attach(canvas)
+    this.attachKeyboard(renderer, puzzle)
     this.palette = ColorPalette.create(this.container, canvas, puzzle.colors, (index): void =>
       this.selectColor(index),
     )
@@ -195,10 +202,58 @@ export class Nonogram {
     this.zoomControls.refresh(this.session.zoom)
   }
 
-  /** Detaches pointer input and removes palette/zoom controls. */
+  /**
+   * Wires keyboard input (Task 6.2): arrows move the cell focus
+   * (highlight, calculated values and focus ring follow), Space/
+   * Enter paints and X marks through the same commit path as a
+   * pointer drag, C / Shift+C cycles the color, Ctrl+Z undoes
+   * and Ctrl+Shift+Z / Ctrl+Y redoes. Keys only act while focus
+   * is inside this instance's container.
+   */
+  private attachKeyboard(renderer: NonogramRenderer, puzzle: PuzzleJson): void {
+    const canvas = renderer.getCanvas()
+    if (canvas === null) {
+      return
+    }
+    const keyboard = new KeyboardHandler({
+      dimensions: (): { columns: number; rows: number } => ({
+        columns: puzzle.settings.width,
+        rows: puzzle.settings.height,
+      }),
+      isEnabled: (): boolean => !this.session.requireModel().isFrozen && !this.wasValid,
+      onFocusChange: (cell): void => {
+        renderer.setHighlight(cell)
+        renderer.setKeyboardFocus(cell)
+      },
+      onPaint: (cell): void => this.applyKeyboardCommand('paint', cell),
+      onMark: (cell): void => this.applyKeyboardCommand('mark', cell),
+      onUndo: (): void => this.undo(),
+      onRedo: (): void => this.redo(),
+      onCycleColor: (direction): void => this.cycleSelectedColor(direction),
+    })
+    this.keyboardHandler = keyboard
+    keyboard.attach(this.container, canvas)
+  }
+
+  /**
+   * Commits one keyboard paint/mark as a single-cell gesture, so
+   * toggle semantics, history, move emission and the finish
+   * check are exactly the pointer path's. Ignored mid-drag.
+   */
+  private applyKeyboardCommand(kind: 'paint' | 'mark', cell: { i: number; j: number }): void {
+    if (this.gesture !== null) {
+      return
+    }
+    this.applyLocalCommand({ kind, cell, color: this.session.selectedColor })
+    this.finishLocalGesture()
+  }
+
+  /** Detaches pointer/keyboard input and removes palette/zoom controls. */
   private detachInput(): void {
     this.pointerHandler?.detach()
     this.pointerHandler = null
+    this.keyboardHandler?.detach()
+    this.keyboardHandler = null
     this.palette?.destroy()
     this.palette = null
     this.zoomControls?.destroy()

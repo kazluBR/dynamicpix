@@ -1,8 +1,9 @@
 // Tests for the concrete Pointer Events handler (Tasks 4.3 and
 // 4.5) against a fake canvas: listener lifecycle, animation-frame
 // batching, drag preview endpoints (including backtracking), touch
-// tap/drag/long-press timing, middle-button and `C`-key color
-// cycling, and gesture cancellation. Real-browser behavior is
+// tap/drag/long-press timing, middle-button color cycling (the
+// `C` key moved to the keyboard handler in Task 6.2), and
+// gesture cancellation. Real-browser behavior is
 // covered by E2E tests.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toCellIndex } from '../../src/core/parse.js'
@@ -245,21 +246,12 @@ describe('PointerHandler mouse input', () => {
     Object.assign(mouseDown, { button: 1 })
     h.canvas.dispatchEvent(mouseDown)
     expect(mouseDown.defaultPrevented).toBe(true)
-    const key = (keyName: string, shiftKey: boolean): Event => {
-      const event = new Event('keydown', { cancelable: true })
-      Object.assign(event, {
-        key: keyName,
-        shiftKey,
-        ctrlKey: false,
-        metaKey: false,
-        altKey: false,
-      })
-      return event
-    }
-    h.canvas.dispatchEvent(key('c', false))
-    h.canvas.dispatchEvent(key('C', true))
-    h.canvas.dispatchEvent(key('x', false))
-    expect(h.cycles).toEqual([1, 1, -1])
+    // The C key belongs to the keyboard handler since Task 6.2:
+    // keydowns on the canvas cycle nothing here.
+    const key = new Event('keydown', { cancelable: true })
+    Object.assign(key, { key: 'c', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false })
+    h.canvas.dispatchEvent(key)
+    expect(h.cycles).toEqual([1])
     expect(h.canvas.tabIndex).toBe(0)
     expect(h.canvas.style.touchAction).toBe('none')
   })

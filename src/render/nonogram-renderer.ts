@@ -73,7 +73,6 @@ export class NonogramRenderer extends CanvasRenderer {
   private readonly model: PuzzleModel
   private readonly puzzle: PuzzleJson
   private readonly showErrorsImmediately: boolean
-  private highlight: CellPosition | null = null
   private readonly preview = new Map<string, NonogramPreviewSquare>()
   private readonly validRows: boolean[]
   private readonly validColumns: boolean[]
@@ -109,11 +108,6 @@ export class NonogramRenderer extends CanvasRenderer {
     this.refreshValidation(null)
   }
 
-  /** The cell under the pointer, or null. Exposed for tests/debug. */
-  getHighlight(): CellPosition | null {
-    return this.highlight
-  }
-
   /**
    * The calculated values currently drawn under the pointer, or
    * null when the pointer is off the board. Exposed for
@@ -121,24 +115,6 @@ export class NonogramRenderer extends CanvasRenderer {
    */
   getCalculatedValues(): CalculatedValues | null {
     return this.currentCalculatedValues(this.model, this.highlight, this.preview)
-  }
-
-  /**
-   * Moves the row/column highlight, repainting only the bands the
-   * old and new highlights touch (clue area included).
-   */
-  setHighlight(cell: CellPosition | null): void {
-    const previous = this.highlight
-    if (previous?.i === cell?.i && previous?.j === cell?.j) {
-      return
-    }
-    this.highlight = cell
-    if (previous !== null) {
-      this.drawBands(previous)
-    }
-    if (cell !== null) {
-      this.drawBands(cell)
-    }
   }
 
   /**
@@ -175,6 +151,10 @@ export class NonogramRenderer extends CanvasRenderer {
     this.paintCalculatedValues(ctx, this.model, this.highlight, this.preview)
   }
 
+  protected paintOverlay(ctx: CanvasRenderingContext2D): void {
+    this.paintKeyboardFocus(ctx)
+  }
+
   protected paintCell(
     ctx: CanvasRenderingContext2D,
     i: number,
@@ -207,22 +187,6 @@ export class NonogramRenderer extends CanvasRenderer {
       ctx.textBaseline = 'middle'
       ctx.fillText('✕', x + size / 2, y + size / 2)
     }
-  }
-
-  /** Repaints the full row and column bands through a cell. */
-  private drawBands(cell: CellPosition): void {
-    this.draw({
-      x: -this.offsetColumns,
-      y: cell.j,
-      width: this.offsetColumns + this.columns + this.trailingColumns,
-      height: 1,
-    })
-    this.draw({
-      x: cell.i,
-      y: -this.offsetRows,
-      width: 1,
-      height: this.offsetRows + this.rows + this.trailingRows,
-    })
   }
 
   /**

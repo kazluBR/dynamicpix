@@ -10,11 +10,11 @@
 // semantics exist exactly once.
 //
 // Color switching: the Nonogram facade renders an HTML palette for
-// multi-color puzzles (the v1 palette, as buttons), this handler
-// reports the `C` key (Shift+C for the previous color) through
-// `onCycleColor` while the canvas is focused, and — restored in
-// Task 4.5 for v1 parity — a middle-button press on the canvas
-// cycles to the next color. The middle button is scoped to this
+// multi-color puzzles (the v1 palette, as buttons), the keyboard
+// handler reports the `C` key (Shift+C for the previous color,
+// Task 6.2), and — restored in Task 4.5 for v1 parity — a
+// middle-button press on the canvas cycles to the next color
+// through `onCycleColor`. The middle button is scoped to this
 // canvas, never a global body handler as in v1, and autoscroll is
 // suppressed.
 //
@@ -56,7 +56,7 @@ export interface PointerHandlerOptions {
   readonly onGestureCancel?: () => void
   /** Reports the cell under the pointer for the row/column highlight. */
   readonly onHover?: (cell: CellPosition | null) => void
-  /** Reports the `C` color-cycle key: 1 for next, -1 for previous. */
+  /** Reports a middle-button press: cycle to the next color (1). */
   readonly onCycleColor?: (direction: 1 | -1) => void
   /**
    * Whether mark/unmark commands start a gesture. The editor has no
@@ -163,7 +163,6 @@ export class PointerHandler implements InputHandler {
       },
       { signal },
     )
-    canvas.addEventListener('keydown', (event) => this.onKeyDown(event), { signal })
   }
 
   detach(): void {
@@ -338,16 +337,6 @@ export class PointerHandler implements InputHandler {
       // than leaving it hanging. (After a normal up/cancel the
       // gesture is already gone, so this does not fire twice.)
       this.cancelGesture(event.pointerId)
-    }
-  }
-
-  private onKeyDown(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey) {
-      return
-    }
-    if (event.key === 'c' || event.key === 'C') {
-      event.preventDefault()
-      this.options.onCycleColor?.(event.shiftKey ? -1 : 1)
     }
   }
 

@@ -38,6 +38,7 @@ import { toCellIndex } from './core/parse.js'
 import { createPuzzleState } from './core/state.js'
 import type { CellIndex, PuzzleJson, PuzzleState } from './core/types.js'
 import { FacadeSession } from './facade-session.js'
+import { KeyboardHandler } from './input/keyboard.js'
 import { LocalGesture } from './input/local-gesture.js'
 import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
@@ -78,6 +79,7 @@ export class Editor {
   private readonly cursor: EditorCursor | undefined
   private renderer: EditorRenderer | null = null
   private pointerHandler: PointerHandler | null = null
+  private keyboardHandler: KeyboardHandler | null = null
   private palette: ColorPalette | null = null
   private controls: EditorControls | null = null
   private gesture: LocalGesture | null = null
@@ -213,17 +215,67 @@ export class Editor {
       onBatchEnd: (): void => this.drawDirtyBands(),
       onGestureEnd: (): void => this.finishLocalGesture(),
       onGestureCancel: (): void => this.cancelLocalGesture(),
-      onHover: (cell): void => renderer.setHighlight(cell),
+      onHover: (cell): void => {
+        renderer.setHighlight(cell)
+        renderer.setKeyboardFocus(null)
+        this.keyboardHandler?.syncFocus(cell)
+      },
       onCycleColor: (direction): void => this.cycleSelectedColor(direction),
     })
     this.pointerHandler = handler
     handler.attach(canvas)
+    this.attachKeyboard(renderer, canvas)
   }
 
-  /** Detaches pointer input and removes palette/control buttons. */
+  /**
+   * Wires keyboard input (Task 6.2): arrows move the cell focus
+   * (highlight, calculated values and focus ring follow), Space/
+   * Enter paints through the same commit path as a pointer drag,
+   * C / Shift+C cycles the color, Ctrl+Z undoes and
+   * Ctrl+Shift+Z / Ctrl+Y redoes. The editor has no mark layer,
+   * so X is ignored, like the right button. Keys only act while
+   * focus is inside this instance's container.
+   */
+  private attachKeyboard(renderer: EditorRenderer, canvas: HTMLCanvasElement): void {
+    const keyboard = new KeyboardHandler({
+      dimensions: (): { columns: number; rows: number } => {
+        const model = this.session.requireModel()
+        return { columns: model.width, rows: model.height }
+      },
+      allowMark: false,
+      onFocusChange: (cell): void => {
+        renderer.setHighlight(cell)
+        renderer.setKeyboardFocus(cell)
+      },
+      onPaint: (cell): void => this.applyKeyboardCommand(cell),
+      onMark: (): void => undefined,
+      onUndo: (): void => this.undo(),
+      onRedo: (): void => this.redo(),
+      onCycleColor: (direction): void => this.cycleSelectedColor(direction),
+    })
+    this.keyboardHandler = keyboard
+    keyboard.attach(this.container, canvas)
+  }
+
+  /**
+   * Commits one keyboard paint as a single-cell gesture, so
+   * toggle semantics, history and the change notification are
+   * exactly the pointer path's. Ignored mid-drag.
+   */
+  private applyKeyboardCommand(cell: { i: number; j: number }): void {
+    if (this.gesture !== null) {
+      return
+    }
+    this.applyLocalCommand({ kind: 'paint', cell, color: this.session.selectedColor })
+    this.finishLocalGesture()
+  }
+
+  /** Detaches pointer/keyboard input and removes palette/control buttons. */
   private detachInput(): void {
     this.pointerHandler?.detach()
     this.pointerHandler = null
+    this.keyboardHandler?.detach()
+    this.keyboardHandler = null
     this.palette?.destroy()
     this.palette = null
     this.controls?.destroy()

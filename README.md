@@ -34,6 +34,27 @@ inside the wrapper instead of overflowing your page:
 
 The same rules ship in `examples/style.css`.
 
+## Keyboard (v2, in development)
+
+Both the nonogram and the editor work with the keyboard alone.
+Tab to the board canvas (or click it), then:
+
+| Key                       | Action                                     |
+| ------------------------- | ------------------------------------------ |
+| Arrow keys                | Move the cell focus                        |
+| `Space` / `Enter`         | Paint the focused cell (again to erase)    |
+| `X`                       | Mark / unmark the focused cell (game only) |
+| `C` / `Shift+C`           | Next / previous paint color                |
+| `Ctrl+Z` (`Cmd+Z`)        | Undo                                       |
+| `Ctrl+Shift+Z` / `Ctrl+Y` | Redo                                       |
+
+The focused cell shows a ring, and the row/column highlight and
+calculated values follow it like they follow the mouse. Keys only
+act while focus is inside the instance container, so they never
+conflict with host-page shortcuts; buttons inside the container
+(palette, zoom, editor controls) keep their native keyboard
+behavior.
+
 ## Files
 
 On /dist you can find the files you need

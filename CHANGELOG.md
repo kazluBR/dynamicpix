@@ -597,6 +597,39 @@ the editor is at 1.2.3.
   with clicks still landing, 50x50 grid keeping the minimum
   cell size and scrolling inside the wrapper without page
   overflow).
+- Keyboard input (Task 6.2): the nonogram and the editor now work
+  with the keyboard alone. Arrow keys move a visible cell focus
+  (double ring drawn over the cell, container outline while
+  keyboard focus is active; the row/column highlight and the
+  calculated values follow the focused cell like they follow the
+  mouse, and pointer hover syncs the focus cell so the next arrow
+  continues from under the mouse), `Space`/`Enter` paints, `X`
+  marks (game only — ignored in the editor, like the right
+  button), `C`/`Shift+C` cycles the paint color (moved from the
+  pointer handler, which owned it since Task 4.3, so it cannot
+  fire twice), `Ctrl+Z`/`Cmd+Z` undoes and `Ctrl+Shift+Z` /
+  `Ctrl+Y` redoes. Keys are documented in README.md and
+  AGENTS.md. The handler attaches to the instance container and
+  only acts when the event target is the container or its canvas,
+  so there are no global shortcuts and buttons inside the
+  container keep native Space/Enter activation; holding
+  Space/Enter/X does not repeat the toggle. Keyboard paint/mark
+  commits as a single-cell gesture through the exact pointer
+  path — same toggle semantics, one history entry per action,
+  same `onMove`/`onChange`/`onFinish`, frozen or solved boards
+  ignore painting while navigation and undo keep working. The
+  highlight/focus state and band redraws shared by both board
+  renderers moved into the `CanvasRenderer` base. Focus changes
+  are reported through one callback, the extension point the
+  Task 6.3 ARIA layer announces from; no ARIA yet. Tests: unit
+  tests grow from 285 to 298 (pure key translation; handler
+  navigation/clamping, target scoping, disabled and no-mark
+  modes, focus show/hide, hover sync, detach); E2E grows from 42
+  to 46 (`tests/e2e/a11y.spec.ts`: a 5x5 puzzle completed with
+  the keyboard alone, navigate/paint/mark/undo/redo with focus
+  ring and calculated values following, keys inert while focus
+  is outside the instance, editor paint/color-cycle/undo with X
+  ignored).
 
 ### Changed
 
@@ -862,11 +895,11 @@ the editor is at 1.2.3.
     solve, freeze, move relaying, `onFinish` / `onMove`, zoom)
     and `src/editor.ts` (points as drawing, `setGridLength`,
     `setPalette`, `generateJson`, `onChange`).
-  Validation on this branch: `npm ci`, `npx tsc --noEmit`,
-  `npm run lint` (0 errors), `npm test` (206 tests in 16 files)
-  and `npm run build` all green; the core still imports no DOM,
-  render or input module. Phase 3 is complete except Task 3.6
-  (Node 24 tooling migration), which runs next, before Phase 4.
+    Validation on this branch: `npm ci`, `npx tsc --noEmit`,
+    `npm run lint` (0 errors), `npm test` (206 tests in 16 files)
+    and `npm run build` all green; the core still imports no DOM,
+    render or input module. Phase 3 is complete except Task 3.6
+    (Node 24 tooling migration), which runs next, before Phase 4.
 
 ## [1.2.3] - 2023-03-21 (Nonogram)
 
