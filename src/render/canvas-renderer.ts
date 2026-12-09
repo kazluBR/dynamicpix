@@ -19,7 +19,7 @@
 // `paintCell` (Task 4.2 for the nonogram, Phase 5 for the editor).
 // This class holds no game logic and never changes domain state.
 
-import type { CellPosition } from '../core/types.js'
+import type { CellIndex, CellPosition } from '../core/types.js'
 import type { DirtyRegion, Renderer } from './renderer.js'
 
 /** Options accepted by {@link CanvasRenderer}. */
@@ -62,6 +62,19 @@ export interface CanvasRendererOptions {
   readonly debug?: boolean
 }
 
+/** One transient drag-preview cell drawn over the model (Task 4.5). */
+export interface PreviewSquare {
+  readonly i: number
+  readonly j: number
+  readonly color: CellIndex
+  readonly marked: boolean
+}
+
+// v1 palette constants shared by both board renderers.
+const LINE_COLOR = '#808080'
+const MARK_COLOR = '#808080'
+const RULE_COLOR = '#ff00ff'
+
 /** Read-only snapshot of the renderer geometry (accessibility/debug hook). */
 export interface CanvasRendererState {
   readonly columns: number
@@ -87,8 +100,8 @@ export abstract class CanvasRenderer implements Renderer {
   private observer: ResizeObserver | null = null
   // Geometry is protected (not private) so subclasses can lay out
   // clue areas and grid lines without duplicating the math (Task 4.2).
-  protected readonly columns: number
-  protected readonly rows: number
+  protected columns: number
+  protected rows: number
   protected readonly offsetColumns: number
   protected readonly offsetRows: number
   private readonly debug: boolean
@@ -173,6 +186,121 @@ export abstract class CanvasRenderer implements Renderer {
     void _y
     void _width
     void _height
+  }
+
+  /**
+   * Changes the board dimensions in place (editor `setGridLength`,
+   * Task 5.1): the same canvas keeps drawing, only the geometry and
+   * the full-redraw region move. The caller resizes/redraws.
+   */
+  protected setBoardSize(columns: number, rows: number): void {
+    this.columns = columns
+    this.rows = rows
+    this.fullRegion.width = columns + this.offsetColumns
+    this.fullRegion.height = rows + this.offsetRows
+  }
+
+  /**
+   * Paints the grid lines over the whole surface (clue area
+   * included), thicker every `gridLength` cells, clipped by the
+   * dirty rectangle the caller already established. Shared by the
+   * nonogram and editor renderers (extracted in Task 5.1).
+   */
+  protected paintGridLines(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    gridLength: number,
+  ): void {
+    const size = this.cellSize
+    const spacing = Math.max(1, gridLength)
+    const totalWidth = (this.offsetColumns + this.columns) * size
+    const totalHeight = (this.offsetRows + this.rows) * size
+    ctx.strokeStyle = LINE_COLOR
+    for (let i = 0; i <= this.columns; i++) {
+      const lineX = (this.offsetColumns + i) * size
+      if (lineX < x - 1 || lineX > x + width + 1) {
+        continue
+      }
+      ctx.lineWidth = i % spacing === 0 ? 2 : 1
+      ctx.beginPath()
+      ctx.moveTo(lineX, 0)
+      ctx.lineTo(lineX, totalHeight)
+      ctx.stroke()
+    }
+    for (let j = 0; j <= this.rows; j++) {
+      const lineY = (this.offsetRows + j) * size
+      if (lineY < y - 1 || lineY > y + height + 1) {
+        continue
+      }
+      ctx.lineWidth = j % spacing === 0 ? 2 : 1
+      ctx.beginPath()
+      ctx.moveTo(0, lineY)
+      ctx.lineTo(totalWidth, lineY)
+      ctx.stroke()
+    }
+  }
+
+  /** Magenta rule lines bounding the hovered row/column (v1). */
+  protected paintHighlight(ctx: CanvasRenderingContext2D, cell: CellPosition | null): void {
+    if (cell === null) {
+      return
+    }
+    const size = this.cellSize
+    const totalWidth = (this.offsetColumns + this.columns) * size
+    const totalHeight = (this.offsetRows + this.rows) * size
+    ctx.strokeStyle = RULE_COLOR
+    ctx.lineWidth = 2
+    for (const lineX of [
+      (this.offsetColumns + cell.i) * size,
+      (this.offsetColumns + cell.i + 1) * size,
+    ]) {
+      ctx.beginPath()
+      ctx.moveTo(lineX, 0)
+      ctx.lineTo(lineX, totalHeight)
+      ctx.stroke()
+    }
+    for (const lineY of [
+      (this.offsetRows + cell.j) * size,
+      (this.offsetRows + cell.j + 1) * size,
+    ]) {
+      ctx.beginPath()
+      ctx.moveTo(0, lineY)
+      ctx.lineTo(totalWidth, lineY)
+      ctx.stroke()
+    }
+  }
+
+  /**
+   * Paints one board square: background and painted color share the
+   * v1 5% inset, so grid and highlight lines on the cell border are
+   * never painted over; a mark is the v1 gray bullet. Shared by the
+   * nonogram and editor renderers (extracted in Task 5.1).
+   */
+  protected paintBoardCell(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    size: number,
+    colors: readonly string[],
+    colorIndex: CellIndex,
+    marked: boolean,
+  ): void {
+    ctx.fillStyle = colors[0] ?? '#ffffff'
+    ctx.fillRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9)
+    if (colorIndex !== 0) {
+      ctx.fillStyle = colors[colorIndex] ?? '#000000'
+      ctx.fillRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9)
+    }
+    if (marked) {
+      ctx.fillStyle = MARK_COLOR
+      ctx.font = `${size}px serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('•', x + size / 2, y + size / 2)
+    }
   }
 
   draw(dirty: DirtyRegion | null): void {

@@ -1,10 +1,12 @@
-// E2E harness page (Tasks 4.2-4.5): exposes the Nonogram facade and a
-// deterministic puzzle generator on `window` so Playwright can drive
-// the real Canvas renderer in a real browser. Test-only code; it is
-// never part of the published library.
+// E2E harness page (Tasks 4.2-4.5 and 5.1): exposes the Nonogram
+// and Editor facades and a deterministic puzzle generator on
+// `window` so Playwright can drive the real Canvas renderers in a
+// real browser. Test-only code; it is never part of the published
+// library.
 import { computeClues } from '../../src/core/clues.js'
 import { toCellIndex } from '../../src/core/parse.js'
 import type { CellIndex, Move, PuzzleJson, PuzzleState } from '../../src/core/types.js'
+import { Editor } from '../../src/editor.js'
 import { Nonogram } from '../../src/nonogram.js'
 import marioFixtureText from '../fixtures/mario.json?raw'
 
@@ -39,6 +41,17 @@ interface Harness {
   cellBorder(i: number, j: number): { x: number; y: number }
   pixelAt(x: number, y: number): number[]
   cellPixel(i: number, j: number): number[]
+  createEditor(size: number): void
+  editorSetGridLength(value: number): void
+  editorState(): PuzzleState
+  editorJson(): PuzzleJson
+  editorChanges(): number
+  editorNodeCount(): number
+  editorCanvasSize(): { width: number; height: number; cssWidth: number; cssHeight: number }
+  editorCellCenter(i: number, j: number): { x: number; y: number }
+  editorCellPixel(i: number, j: number): number[]
+  editorCursorStyle(): string
+  editorDestroy(): void
 }
 
 /** Deterministic two-color pattern with varied run lengths. */
@@ -84,7 +97,11 @@ function requireElement(id: string): HTMLElement {
 
 const container = requireElement('board')
 const container2 = requireElement('board2')
+const editorContainer = requireElement('editor')
 
+let editor: Editor | null = null
+let editorSize = 0
+let editorChangeCount = 0
 let game: Nonogram | null = null
 let second: Nonogram | null = null
 let puzzle: PuzzleJson | null = null
@@ -120,6 +137,38 @@ function geometry(): { cell: number; offsetX: number; offsetY: number } {
     cell,
     offsetX: puzzle.settings.horizontalNumbersLength * cell,
     offsetY: puzzle.settings.verticalNumbersLength * cell,
+  }
+}
+
+function requireEditor(): Editor {
+  if (editor === null) {
+    throw new Error('harness editor not created')
+  }
+  return editor
+}
+
+function editorCanvas(): HTMLCanvasElement {
+  const element = editorContainer.querySelector('canvas')
+  if (element === null) {
+    throw new Error('editor renderer canvas missing')
+  }
+  return element
+}
+
+/** Blank editor puzzle: white background, black and red paint. */
+function blankEditorPuzzle(size: number): PuzzleJson {
+  return {
+    colors: ['#ffffff', '#000000', '#ff0000'],
+    settings: {
+      width: size,
+      height: size,
+      gridLength: 5,
+      horizontalNumbersLength: 1,
+      verticalNumbersLength: 1,
+    },
+    points: Array.from({ length: size }, () => new Array<number>(size).fill(0)),
+    horizontalNumbers: Array.from({ length: size }, () => []),
+    verticalNumbers: Array.from({ length: size }, () => []),
   }
 }
 
@@ -274,6 +323,72 @@ const harness: Harness = {
   cellPixel(i, j) {
     const center = harness.cellCenter(i, j)
     return harness.pixelAt(center.x, center.y)
+  },
+  createEditor(size) {
+    editor?.destroy()
+    editorChangeCount = 0
+    editorSize = size
+    editor = new Editor({
+      container: editorContainer,
+      onChange: (): void => {
+        editorChangeCount++
+      },
+    })
+    editor.init(blankEditorPuzzle(size))
+  },
+  editorSetGridLength(value) {
+    requireEditor().setGridLength(value)
+    editorSize = value
+  },
+  editorState() {
+    return requireEditor().getState()
+  },
+  editorJson() {
+    return requireEditor().generateJson()
+  },
+  editorChanges() {
+    return editorChangeCount
+  },
+  editorNodeCount() {
+    // Every element inside the editor container, canvas included.
+    return editorContainer.querySelectorAll('*').length
+  },
+  editorCanvasSize() {
+    const element = editorCanvas()
+    return {
+      width: element.width,
+      height: element.height,
+      cssWidth: element.clientWidth,
+      cssHeight: element.clientHeight,
+    }
+  },
+  editorCellCenter(i, j) {
+    const cell = editorCanvas().clientWidth / editorSize
+    return { x: (i + 0.5) * cell, y: (j + 0.5) * cell }
+  },
+  editorCellPixel(i, j) {
+    const element = editorCanvas()
+    const ctx = element.getContext('2d')
+    if (ctx === null) {
+      throw new Error('editor canvas context missing')
+    }
+    const center = harness.editorCellCenter(i, j)
+    const scaleX = element.width / element.clientWidth
+    const scaleY = element.height / element.clientHeight
+    const data = ctx.getImageData(
+      Math.floor(center.x * scaleX),
+      Math.floor(center.y * scaleY),
+      1,
+      1,
+    ).data
+    return [data[0] ?? -1, data[1] ?? -1, data[2] ?? -1, data[3] ?? -1]
+  },
+  editorCursorStyle() {
+    return editorCanvas().style.cursor
+  },
+  editorDestroy() {
+    editor?.destroy()
+    editor = null
   },
 }
 

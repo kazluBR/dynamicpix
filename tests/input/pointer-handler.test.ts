@@ -90,7 +90,7 @@ interface Harness {
   pendingFrames: () => number
 }
 
-function setup(enabled = true): Harness {
+function setup(enabled = true, allowMark = true): Harness {
   const canvas = new FakeCanvas()
   const commands: InputCommand[] = []
   const hovers: (CellPosition | null)[] = []
@@ -104,6 +104,7 @@ function setup(enabled = true): Harness {
     geometry: (): typeof GEOMETRY => GEOMETRY,
     selectedColor: (): ReturnType<typeof toCellIndex> => toCellIndex(1, 2),
     isEnabled: (): boolean => enabled,
+    allowMark,
     onCommand: (command): void => {
       commands.push(command)
     },
@@ -213,6 +214,21 @@ describe('PointerHandler mouse input', () => {
     const menu = new Event('contextmenu', { cancelable: true })
     h.canvas.dispatchEvent(menu)
     expect(menu.defaultPrevented).toBe(true)
+  })
+
+  it('allowMark false ignores secondary-button marking (editor, Task 5.1)', () => {
+    const h = setup(true, false)
+    const cell = center(1, 1)
+    h.canvas.dispatchEvent(pointerEvent('pointerdown', cell.x, cell.y, { button: 2, buttons: 2 }))
+    h.canvas.dispatchEvent(pointerEvent('pointerup', cell.x, cell.y, { button: 2, buttons: 0 }))
+    h.runFrame()
+    expect(h.commands).toEqual([])
+    expect(h.gestureEnds()).toBe(0)
+    // Primary painting still works.
+    h.canvas.dispatchEvent(pointerEvent('pointerdown', cell.x, cell.y, { buttons: 1 }))
+    h.canvas.dispatchEvent(pointerEvent('pointerup', cell.x, cell.y, { buttons: 0 }))
+    expect(h.commands.map((command) => command.kind)).toEqual(['paint'])
+    expect(h.gestureEnds()).toBe(1)
   })
 
   it('middle button cycles the color without painting; C key cycles too', () => {
