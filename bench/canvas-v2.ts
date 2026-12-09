@@ -145,7 +145,7 @@ function runCanvasV2Scenario(args: CanvasV2PageArgs): CanvasV2PageResult {
   const container: HTMLElement = containerElement
   // Fit width for the scenario cell size, clue columns included, so
   // the facade mounts at the same 10px cells as the other drivers.
-  const totalColumns = puzzle.settings.horizontalNumbersLength + width
+  const totalColumns = puzzle.settings.horizontalNumbersLength + width + 1
   container.style.width = `${totalColumns * baseCellPx}px`
 
   let game: Nonogram | null = null

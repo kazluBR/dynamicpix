@@ -4,8 +4,12 @@
 // over the shared core: every operation delegates to `src/core/`
 // through the shared `FacadeSession` wiring. What is specific to
 // the editor lives here: the board *is* the drawing (`points` are
-// loaded as cells on `init`), `setGridLength` resizes the square
-// grid, `setPalette` replaces the colors and `generateJson`
+// loaded as cells on `init`), `setGridStep` sets the size-arrow
+// step and thick-line interval without resizing (the v1
+// `setGridLength` stays as a deprecated alias that now only
+// resizes the square grid, preserving the step), `setPalette`
+// replaces the colors and
+// `generateJson`
 // serializes the drawing back to the v1 puzzle format. Game-only
 // operations (`check`, `solve`, freeze, move relaying) live in
 // `src/nonogram.ts`.
@@ -18,7 +22,10 @@
 // input is ignored, as in v1. Since Task 5.2 the facade also
 // attaches the editor controls: HTML palette buttons (reusing the
 // Phase 4 palette, always shown as in v1), the v1 size arrows as
-// buttons stepping width/height by `gridLength`, and clear. In
+// buttons arranged around the board stepping width/height by
+// the grid step, and clear. The editor canvas uses the natural v1
+// cell size (no container fit), so resizing visibly grows or
+// shrinks the board as in v1 (Task 5.3 visual adjustment). In
 // DOM-free environments the recording
 // stub stays, keeping the facade testable without a browser. The
 // v1 editor also
@@ -73,12 +80,6 @@ export class Editor {
   private pointerHandler: PointerHandler | null = null
   private palette: ColorPalette | null = null
   private controls: EditorControls | null = null
-  /**
-   * Canvas width in CSS pixels: the container fit width when the
-   * host page gives one, else the natural v1 size. The editor has
-   * no zoom API in v2 (spec section 2.4), so this is the size.
-   */
-  private baseWidth = 0
   private gesture: LocalGesture | null = null
 
   constructor(options: EditorOptions) {
@@ -103,8 +104,7 @@ export class Editor {
   }
 
   /**
-   * Creates the Canvas editor renderer and sizes it: fit the
-   * container width when the host page gives one, otherwise the
+   * Creates the Canvas editor renderer and sizes it at the
    * natural v1 cell size. Only the current grid is drawn — no
    * fixed 125x50 pre-allocation as in v1. Skipped in DOM-free
    * environments, where the stub renderer stays.
@@ -116,13 +116,13 @@ export class Editor {
     const renderer = new EditorRenderer({
       container: this.container,
       model: this.session.requireModel(),
-      gridLength: this.session.gridLength,
-      // The facade owns sizing; the renderer's ResizeObserver only
-      // reports that the container changed.
+      gridStep: this.session.gridStep,
+      // The facade owns sizing (natural cell size); the renderer's
+      // ResizeObserver only reports that the container changed,
+      // which never resizes the editor board.
       onContainerResize: (): void => this.resizeRenderer(),
     })
     this.renderer = renderer
-    this.baseWidth = 0
     this.session.setRenderer(renderer)
     this.resizeRenderer()
     this.refreshCursor()
@@ -131,9 +131,10 @@ export class Editor {
   }
 
   /**
-   * Attaches the editor controls before the canvas: the HTML
-   * palette (always shown, as the v1 palette squares were) and
-   * the size arrows + clear row (Task 5.2).
+   * Attaches the editor controls around the canvas: the HTML
+   * palette (always shown, as the v1 palette squares were), the
+   * clear button and the size arrows in their v1 spatial layout
+   * (Task 5.2, layout adjusted in Task 5.3).
    */
   private attachControls(renderer: EditorRenderer): void {
     const canvas = renderer.getCanvas()
@@ -179,7 +180,7 @@ export class Editor {
   /** Reflects the current board size in the size-arrow bounds. */
   private refreshControls(): void {
     const model = this.session.requireModel()
-    this.controls?.refresh(model.width, model.height, this.session.gridLength)
+    this.controls?.refresh(model.width, model.height, this.session.gridStep)
   }
 
   /**
@@ -202,6 +203,8 @@ export class Editor {
           cellSize: renderer.getState().cellSize,
           columns: model.width,
           rows: model.height,
+          trailingColumns: 1,
+          trailingRows: 1,
         }
       },
       selectedColor: (): CellIndex => this.session.selectedColor,
@@ -281,10 +284,10 @@ export class Editor {
   private drawBands(rows: readonly number[], columns: readonly number[]): void {
     const model = this.session.requireModel()
     for (const j of rows) {
-      this.session.renderer.draw({ x: 0, y: j, width: model.width, height: 1 })
+      this.session.renderer.draw({ x: 0, y: j, width: model.width + 1, height: 1 })
     }
     for (const i of columns) {
-      this.session.renderer.draw({ x: i, y: 0, width: 1, height: model.height })
+      this.session.renderer.draw({ x: i, y: 0, width: 1, height: model.height + 1 })
     }
   }
 
@@ -322,10 +325,12 @@ export class Editor {
   }
 
   /**
-   * Sizes the canvas to the base width (height by aspect) and
-   * redraws exactly once through `renderer.resize`. The base
-   * width is the container fit width when the host page gives
-   * one, else the natural v1 size.
+   * Sizes the canvas at the natural v1 cell size
+   * (`BASE_CELL_SIZE` CSS pixels per cell) and redraws exactly
+   * once through `renderer.resize`. Unlike the nonogram, the
+   * editor does not fit the container: resizing the grid grows or
+   * shrinks the board visibly, as in v1, and the host page scrolls
+   * if the board exceeds it (Task 5.3 visual adjustment).
    */
   private resizeRenderer(): void {
     const renderer = this.renderer
@@ -333,14 +338,10 @@ export class Editor {
       return
     }
     const model = this.session.requireModel()
-    const containerWidth = this.container.clientWidth
-    if (containerWidth > 0) {
-      this.baseWidth = containerWidth
-    } else if (this.baseWidth === 0) {
-      this.baseWidth = model.width * BASE_CELL_SIZE
-    }
-    const width = this.baseWidth
-    const height = (width * model.height) / model.width
+    // +1 cell each way: the trailing margin holding the
+    // calculated values, at the same natural cell size.
+    const width = (model.width + 1) * BASE_CELL_SIZE
+    const height = (model.height + 1) * BASE_CELL_SIZE
     const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
     const current = renderer.getState()
     if (
@@ -356,31 +357,56 @@ export class Editor {
   }
 
   /**
-   * Resizes the square grid to `value` x `value` and sets the grid
-   * setting to `value` (v1 `setGridLength` did both), preserving
-   * the overlapping drawing and marks (v1 kept the drawing in a
-   * pre-allocated maximum grid and only changed the visible area;
-   * the core model has fixed dimensions, so the facade rebuilds it
-   * at the new size). Undo history restarts at the resized board:
-   * snapshots of the old dimensions cannot be loaded back.
+   * Sets the grid step: the size arrows grow/shrink the board by
+   * `value` cells per click and grid lines are thicker every
+   * `value` cells. Board dimensions and the drawing are
+   * untouched — unlike the v1 `setGridLength`, which coupled the
+   * step to a square-grid reset (Task 5.3 split the two
+   * responsibilities at the author's request). The generated
+   * JSON writes the step as `settings.gridLength`, the v1 field
+   * name, so the format is unchanged; `onChange` fires because
+   * that JSON changed.
+   */
+  setGridStep(value: number): void {
+    assertGridStep(value)
+    this.session.gridStep = value
+    this.renderer?.setGridStep(value)
+    this.session.renderer.draw(null)
+    this.refreshControls()
+    this.notifyChange()
+  }
+
+  /**
+   * Resizes the square grid to `value` x `value`, preserving the
+   * overlapping drawing and marks and the current grid step (v1
+   * kept the drawing in a pre-allocated maximum grid and only
+   * changed the visible area; the core model has fixed
+   * dimensions, so the facade rebuilds it at the new size). Undo
+   * history restarts at the resized board: snapshots of the old
+   * dimensions cannot be loaded back.
+   *
+   * @deprecated Since Task 5.3 the step and the board size are
+   * separate responsibilities: use {@link Editor.setGridStep} to
+   * change the step. Unlike v1, where this method also set the
+   * step to `value`, in v2 it only resizes and preserves the
+   * current step — a deliberate divergence decided by the author,
+   * as v1 has no users to keep compatible with. Documented in
+   * the Phase 7 migration guide.
    */
   setGridLength(value: number): void {
-    if (!Number.isInteger(value) || value <= 1) {
-      throw new RangeError(`Grid length must be an integer greater than 1, got ${value}.`)
-    }
-    this.session.gridLength = value
+    assertGridStep(value)
     this.resizeBoard(value, value)
   }
 
   /**
    * One size-arrow step (Task 5.2): width and/or height move by
-   * `gridLength`, each dimension independently bounded as in v1
+   * the grid step, each dimension independently bounded as in v1
    * (minimum 3, maximum 125x50); a dimension whose step would
    * cross its bound stays put, as the v1 arrows reverted it.
    */
   private resizeByStep(widthDirection: -1 | 0 | 1, heightDirection: -1 | 0 | 1): void {
     const model = this.session.requireModel()
-    const step = this.session.gridLength
+    const step = this.session.gridStep
     let width = model.width + widthDirection * step
     if (width < MIN_EDITOR_DIMENSION || width > MAX_EDITOR_WIDTH) {
       width = model.width
@@ -416,7 +442,7 @@ export class Editor {
       settings: {
         width,
         height,
-        gridLength: this.session.gridLength,
+        gridLength: this.session.gridStep,
         horizontalNumbersLength: 1,
         verticalNumbersLength: 1,
       },
@@ -434,11 +460,7 @@ export class Editor {
     )
     // Same canvas, new geometry: resizing redraws, it never
     // recreates nodes or pre-allocates a maximum grid (Task 5.1).
-    this.renderer?.setModel(resized, this.session.gridLength)
-    if (this.container.clientWidth <= 0) {
-      // Natural sizing follows the new grid size.
-      this.baseWidth = 0
-    }
+    this.renderer?.setModel(resized, this.session.gridStep)
     this.session.replaceModel(resized)
     this.resizeRenderer()
     this.refreshControls()
@@ -490,7 +512,7 @@ export class Editor {
 
   /** Serializes the current drawing as puzzle JSON in the v1 format. */
   generateJson(): PuzzleJson {
-    return toPuzzleJson(this.session.requireModel(), this.session.gridLength)
+    return toPuzzleJson(this.session.requireModel(), this.session.gridStep)
   }
 
   undo(): void {
@@ -527,5 +549,12 @@ export class Editor {
 
   private notifyChange(): void {
     this.onChange?.(this.generateJson())
+  }
+}
+
+/** Shared validation for the grid step (v1 required `value > 1`). */
+function assertGridStep(value: number): void {
+  if (!Number.isInteger(value) || value <= 1) {
+    throw new RangeError(`Grid step must be an integer greater than 1, got ${value}.`)
   }
 }

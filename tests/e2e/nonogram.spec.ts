@@ -110,8 +110,22 @@ test.describe('nonogram Canvas renderer', () => {
     await page.evaluate(() => window.harness.mark(2, 2))
     const marked = await page.evaluate(() => window.harness.getState())
     expect(marked.marks[42]).toBe(true)
-    // The mark bullet is gray at the cell center.
-    const pixel = await page.evaluate(() => window.harness.cellPixel(2, 2))
+    // The mark bullet is gray near the cell center (scan the
+    // middle of the cell: the glyph antialiases at the exact
+    // center at some cell sizes).
+    const pixel = await page.evaluate(() => {
+      const center = window.harness.cellCenter(2, 2)
+      let darkest = window.harness.pixelAt(center.x, center.y)
+      for (let dx = -4; dx <= 4; dx += 1) {
+        for (let dy = -4; dy <= 4; dy += 1) {
+          const sample = window.harness.pixelAt(center.x + dx, center.y + dy)
+          if ((sample[0] ?? 255) < (darkest[0] ?? 255)) {
+            darkest = sample
+          }
+        }
+      }
+      return darkest
+    })
     expect(pixel[0]).toBeGreaterThan(80)
     expect(pixel[0]).toBeLessThan(180)
     expect(pixel[0]).toBe(pixel[1])
@@ -148,6 +162,42 @@ test.describe('nonogram Canvas renderer', () => {
     await page.waitForTimeout(50)
     const cleared = await page.evaluate((point) => window.harness.pixelAt(point.x, point.y), border)
     expect(cleared[1]).toBeGreaterThan(80)
+  })
+
+  test('calculated values follow the pointer, the preview, and clear on leave', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+    // No pointer on the board: the margin is blank.
+    expect(await page.evaluate(() => window.harness.marginPixels())).toEqual({
+      right: 0,
+      bottom: 0,
+    })
+    // Drag a segment: during the preview both calculated numbers
+    // are already drawn in the margin.
+    const start = await cellPoint(page, 0, 1)
+    const end = await cellPoint(page, 3, 1)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 5 })
+    await page.waitForTimeout(50)
+    const during = await page.evaluate(() => window.harness.marginPixels())
+    expect(during.right).toBeGreaterThan(0)
+    expect(during.bottom).toBeGreaterThan(0)
+    await page.mouse.up()
+    const hover = await cellPoint(page, 2, 1)
+    await page.mouse.move(hover.x, hover.y)
+    await page.waitForTimeout(50)
+    const hovering = await page.evaluate(() => window.harness.marginPixels())
+    expect(hovering.right).toBeGreaterThan(0)
+    expect(hovering.bottom).toBeGreaterThan(0)
+    await page.mouse.move(5, 5)
+    await page.waitForTimeout(50)
+    expect(await page.evaluate(() => window.harness.marginPixels())).toEqual({
+      right: 0,
+      bottom: 0,
+    })
   })
 
   test('showErrorsImmediately crosses a wrongly painted cell', async ({ page }) => {

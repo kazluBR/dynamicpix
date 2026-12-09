@@ -565,8 +565,10 @@ export class PointerHandler implements InputHandler {
     const rect = this.canvas?.getBoundingClientRect()
     // Map client coordinates into renderer CSS pixels, undoing any
     // CSS scaling the host page applied to the canvas.
-    const totalWidth = geometry.originX + geometry.cellSize * geometry.columns
-    const totalHeight = geometry.originY + geometry.cellSize * geometry.rows
+    const totalWidth =
+      geometry.originX + geometry.cellSize * (geometry.columns + (geometry.trailingColumns ?? 0))
+    const totalHeight =
+      geometry.originY + geometry.cellSize * (geometry.rows + (geometry.trailingRows ?? 0))
     const scaleX = rect !== undefined && rect.width > 0 ? totalWidth / rect.width : 1
     const scaleY = rect !== undefined && rect.height > 0 ? totalHeight / rect.height : 1
     return {

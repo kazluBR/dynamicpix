@@ -2,8 +2,9 @@
 //
 // Draws the game board on the shared CanvasRenderer base (Task 4.1):
 // clue numbers on colored squares, grid lines (thicker every
-// `gridLength` cells), painted cells, marks, immediate error marks
-// and the row/column highlight under the pointer. The visual
+// grid-step cells, `settings.gridLength`), painted cells, marks,
+// immediate error marks and the row/column highlight under the
+// pointer. The visual
 // language reproduces v1 (`src/legacy/nonogram.js`): clue index 0 is
 // the run nearest the grid (the reverse clue order from Task 1.3 is
 // load-bearing), a validated line fades its clue squares and bolds
@@ -13,6 +14,7 @@
 // moves the highlight) belongs to `src/input/pointer-handler.ts`
 // (Task 4.3); the facade forwards hover cells to `setHighlight`.
 
+import type { CalculatedValues } from '../core/calculated.js'
 import type { PuzzleModel } from '../core/model.js'
 import type { CellPosition, Clue, PuzzleJson } from '../core/types.js'
 import { CanvasRenderer } from './canvas-renderer.js'
@@ -93,6 +95,9 @@ export class NonogramRenderer extends CanvasRenderer {
       rows: options.puzzle.settings.height,
       offsetColumns: options.puzzle.settings.horizontalNumbersLength,
       offsetRows: options.puzzle.settings.verticalNumbersLength,
+      // One trailing cell each way for the calculated values.
+      trailingColumns: 1,
+      trailingRows: 1,
       ...(options.debug !== undefined ? { debug: options.debug } : {}),
     })
     this.model = options.model
@@ -106,6 +111,15 @@ export class NonogramRenderer extends CanvasRenderer {
   /** The cell under the pointer, or null. Exposed for tests/debug. */
   getHighlight(): CellPosition | null {
     return this.highlight
+  }
+
+  /**
+   * The calculated values currently drawn under the pointer, or
+   * null when the pointer is off the board. Exposed for
+   * tests/debug; the counting lives in the shared core.
+   */
+  getCalculatedValues(): CalculatedValues | null {
+    return this.currentCalculatedValues(this.model, this.highlight, this.preview)
   }
 
   /**
@@ -157,6 +171,7 @@ export class NonogramRenderer extends CanvasRenderer {
     this.paintClues(ctx, x, y, width, height)
     this.paintGridLines(ctx, x, y, width, height, this.puzzle.settings.gridLength)
     this.paintHighlight(ctx, this.highlight)
+    this.paintCalculatedValues(ctx, this.model, this.highlight, this.preview)
   }
 
   protected paintCell(
@@ -198,14 +213,14 @@ export class NonogramRenderer extends CanvasRenderer {
     this.draw({
       x: -this.offsetColumns,
       y: cell.j,
-      width: this.offsetColumns + this.columns,
+      width: this.offsetColumns + this.columns + this.trailingColumns,
       height: 1,
     })
     this.draw({
       x: cell.i,
       y: -this.offsetRows,
       width: 1,
-      height: this.offsetRows + this.rows,
+      height: this.offsetRows + this.rows + this.trailingRows,
     })
   }
 

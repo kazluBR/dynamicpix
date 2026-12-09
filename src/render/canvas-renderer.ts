@@ -19,6 +19,9 @@
 // `paintCell` (Task 4.2 for the nonogram, Phase 5 for the editor).
 // This class holds no game logic and never changes domain state.
 
+import { computeCalculatedValues } from '../core/calculated.js'
+import type { CalculatedValues } from '../core/calculated.js'
+import type { PuzzleModel } from '../core/model.js'
 import type { CellIndex, CellPosition } from '../core/types.js'
 import type { DirtyRegion, Renderer } from './renderer.js'
 
@@ -55,6 +58,14 @@ export interface CanvasRendererOptions {
   /** Clue area height, in cells, reserved above the board. Defaults to 0. */
   readonly offsetRows?: number
   /**
+   * Margin width, in cells, reserved right of the board for the
+   * horizontal calculated value (v1 parity, Task 5.3). Defaults
+   * to 0; both board renderers pass 1.
+   */
+  readonly trailingColumns?: number
+  /** Margin height, in cells, reserved below the board. Defaults to 0. */
+  readonly trailingRows?: number
+  /**
    * Development aid: when true, each painted cell also gets its
    * `i,j` coordinates drawn over it. Off by default; never enable in
    * production builds.
@@ -74,6 +85,9 @@ export interface PreviewSquare {
 const LINE_COLOR = '#808080'
 const MARK_COLOR = '#808080'
 const RULE_COLOR = '#ff00ff'
+// v1 CALCULATED_EMPTY_COLOR: the calculated numbers turn gray over
+// an empty cell instead of taking the background color.
+const CALCULATED_EMPTY_COLOR = '#808080'
 
 /** Read-only snapshot of the renderer geometry (accessibility/debug hook). */
 export interface CanvasRendererState {
@@ -104,6 +118,8 @@ export abstract class CanvasRenderer implements Renderer {
   protected rows: number
   protected readonly offsetColumns: number
   protected readonly offsetRows: number
+  protected readonly trailingColumns: number
+  protected readonly trailingRows: number
   private readonly debug: boolean
   protected cssWidth = 0
   protected cssHeight = 0
@@ -119,13 +135,15 @@ export abstract class CanvasRenderer implements Renderer {
     this.rows = options.rows
     this.offsetColumns = options.offsetColumns ?? 0
     this.offsetRows = options.offsetRows ?? 0
+    this.trailingColumns = options.trailingColumns ?? 0
+    this.trailingRows = options.trailingRows ?? 0
     this.debug = options.debug ?? false
     this.container = options.container ?? null
     this.fullRegion = {
       x: -this.offsetColumns,
       y: -this.offsetRows,
-      width: options.columns + this.offsetColumns,
-      height: options.rows + this.offsetRows,
+      width: options.columns + this.offsetColumns + this.trailingColumns,
+      height: options.rows + this.offsetRows + this.trailingRows,
     }
 
     const canvas = options.canvas ?? document.createElement('canvas')
@@ -196,13 +214,13 @@ export abstract class CanvasRenderer implements Renderer {
   protected setBoardSize(columns: number, rows: number): void {
     this.columns = columns
     this.rows = rows
-    this.fullRegion.width = columns + this.offsetColumns
-    this.fullRegion.height = rows + this.offsetRows
+    this.fullRegion.width = columns + this.offsetColumns + this.trailingColumns
+    this.fullRegion.height = rows + this.offsetRows + this.trailingRows
   }
 
   /**
    * Paints the grid lines over the whole surface (clue area
-   * included), thicker every `gridLength` cells, clipped by the
+   * included), thicker every `gridStep` cells, clipped by the
    * dirty rectangle the caller already established. Shared by the
    * nonogram and editor renderers (extracted in Task 5.1).
    */
@@ -212,10 +230,10 @@ export abstract class CanvasRenderer implements Renderer {
     y: number,
     width: number,
     height: number,
-    gridLength: number,
+    gridStep: number,
   ): void {
     const size = this.cellSize
-    const spacing = Math.max(1, gridLength)
+    const spacing = Math.max(1, gridStep)
     const totalWidth = (this.offsetColumns + this.columns) * size
     const totalHeight = (this.offsetRows + this.rows) * size
     ctx.strokeStyle = LINE_COLOR
@@ -274,6 +292,60 @@ export abstract class CanvasRenderer implements Renderer {
   }
 
   /**
+   * The calculated values under the pointer (v1 parity, Task 5.3),
+   * or null without a hovered cell. The counting is shared core
+   * logic (`src/core/calculated.ts`); the drag preview overlays
+   * the model so the numbers grow with the preview segment.
+   */
+  protected currentCalculatedValues(
+    model: PuzzleModel,
+    highlight: CellPosition | null,
+    preview: ReadonlyMap<string, PreviewSquare>,
+  ): CalculatedValues | null {
+    if (highlight === null) {
+      return null
+    }
+    return computeCalculatedValues(model, highlight, [...preview.values()])
+  }
+
+  /**
+   * Paints the calculated values in the trailing margin: the
+   * horizontal run length right of the hovered row, the vertical
+   * one below the hovered column, both bold serif in the cell
+   * color (gray when empty), sized to the cell like v1. The dirty
+   * clip established by `draw` keeps each number inside the band
+   * being repainted, so moving the pointer erases the old pair
+   * through the same band redraws that move the highlight.
+   */
+  protected paintCalculatedValues(
+    ctx: CanvasRenderingContext2D,
+    model: PuzzleModel,
+    highlight: CellPosition | null,
+    preview: ReadonlyMap<string, PreviewSquare>,
+  ): void {
+    const values = this.currentCalculatedValues(model, highlight, preview)
+    if (values === null || highlight === null) {
+      return
+    }
+    const size = this.cellSize
+    ctx.fillStyle =
+      values.color === 0 ? CALCULATED_EMPTY_COLOR : (model.colors[values.color] ?? '#000000')
+    ctx.font = `bold ${size}px serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(
+      String(values.horizontal),
+      (this.offsetColumns + this.columns + 0.5) * size,
+      (this.offsetRows + highlight.j + 0.5) * size,
+    )
+    ctx.fillText(
+      String(values.vertical),
+      (this.offsetColumns + highlight.i + 0.5) * size,
+      (this.offsetRows + this.rows + 0.5) * size,
+    )
+  }
+
+  /**
    * Paints one board square: background and painted color share the
    * v1 5% inset, so grid and highlight lines on the cell border are
    * never painted over; a mark is the v1 gray bullet. Shared by the
@@ -314,8 +386,8 @@ export abstract class CanvasRenderer implements Renderer {
     // clue line after a move), converting to pixels once.
     const startI = Math.max(-this.offsetColumns, region.x)
     const startJ = Math.max(-this.offsetRows, region.y)
-    const endI = Math.min(this.columns, region.x + region.width)
-    const endJ = Math.min(this.rows, region.y + region.height)
+    const endI = Math.min(this.columns + this.trailingColumns, region.x + region.width)
+    const endJ = Math.min(this.rows + this.trailingRows, region.y + region.height)
     if (endI <= startI || endJ <= startJ) {
       return
     }
@@ -337,9 +409,11 @@ export abstract class CanvasRenderer implements Renderer {
     // Board cells only: clue-area coordinates never reach paintCell.
     const cellStartI = Math.max(0, startI)
     const cellStartJ = Math.max(0, startJ)
-    for (let j = cellStartJ; j < endJ; j++) {
+    const cellEndI = Math.min(this.columns, endI)
+    const cellEndJ = Math.min(this.rows, endJ)
+    for (let j = cellStartJ; j < cellEndJ; j++) {
       const y = offsetY + j * cellSize
-      for (let i = cellStartI; i < endI; i++) {
+      for (let i = cellStartI; i < cellEndI; i++) {
         const x = offsetX + i * cellSize
         this.paintCell(ctx, i, j, x, y, cellSize)
         if (debug) {
@@ -368,8 +442,8 @@ export abstract class CanvasRenderer implements Renderer {
     // One transform for the whole surface: painting code works in
     // CSS pixels and stays sharp on retina (spec 2.5, rule 6).
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-    const totalColumns = this.columns + this.offsetColumns
-    const totalRows = this.rows + this.offsetRows
+    const totalColumns = this.columns + this.offsetColumns + this.trailingColumns
+    const totalRows = this.rows + this.offsetRows + this.trailingRows
     this.cellSize =
       totalColumns > 0 && totalRows > 0 ? Math.min(width / totalColumns, height / totalRows) : 0
     this.draw(null)

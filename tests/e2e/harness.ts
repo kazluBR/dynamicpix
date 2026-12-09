@@ -1,4 +1,4 @@
-// E2E harness page (Tasks 4.2-4.5, 5.1 and 5.2): exposes the Nonogram
+// E2E harness page (Tasks 4.2-4.5, 5.1-5.3): exposes the Nonogram
 // and Editor facades and a deterministic puzzle generator on
 // `window` so Playwright can drive the real Canvas renderers in a
 // real browser. Test-only code; it is never part of the published
@@ -41,8 +41,11 @@ interface Harness {
   cellBorder(i: number, j: number): { x: number; y: number }
   pixelAt(x: number, y: number): number[]
   cellPixel(i: number, j: number): number[]
+  marginPixels(): { right: number; bottom: number }
   createEditor(size: number): void
+  loadEditorJson(json: PuzzleJson): void
   editorSetGridLength(value: number): void
+  editorSetGridStep(value: number): void
   editorSetPalette(colors: string[]): void
   editorClear(): void
   editorUndo(): void
@@ -54,6 +57,7 @@ interface Harness {
   editorCanvasSize(): { width: number; height: number; cssWidth: number; cssHeight: number }
   editorCellCenter(i: number, j: number): { x: number; y: number }
   editorCellPixel(i: number, j: number): number[]
+  editorMarginPixels(): { right: number; bottom: number }
   editorCursorStyle(): string
   editorDestroy(): void
 }
@@ -134,7 +138,7 @@ function geometry(): { cell: number; offsetX: number; offsetY: number } {
     throw new Error('harness puzzle not created')
   }
   const element = canvas()
-  const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width
+  const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width + 1
   const cell = element.clientWidth / totalColumns
   return {
     cell,
@@ -172,6 +176,47 @@ function blankEditorPuzzle(size: number): PuzzleJson {
     points: Array.from({ length: size }, () => new Array<number>(size).fill(0)),
     horizontalNumbers: Array.from({ length: size }, () => []),
     verticalNumbers: Array.from({ length: size }, () => []),
+  }
+}
+
+/**
+ * Counts non-white pixels in the calculated-values margin: the
+ * trailing column right of the board and the trailing row below
+ * it. `cell` is the cell size in CSS pixels, `boardRight` /
+ * `boardBottom` the board's right/bottom edge in CSS pixels.
+ */
+function marginPixelCounts(
+  element: HTMLCanvasElement,
+  cell: number,
+  boardRight: number,
+  boardBottom: number,
+): { right: number; bottom: number } {
+  const ctx = element.getContext('2d')
+  if (ctx === null) {
+    throw new Error('canvas context missing')
+  }
+  const scaleX = element.width / element.clientWidth
+  const scaleY = element.height / element.clientHeight
+  const count = (x: number, y: number, width: number, height: number): number => {
+    const data = ctx.getImageData(
+      Math.floor(x * scaleX),
+      Math.floor(y * scaleY),
+      Math.max(1, Math.floor(width * scaleX)),
+      Math.max(1, Math.floor(height * scaleY)),
+    ).data
+    let found = 0
+    for (let k = 0; k < data.length; k += 4) {
+      if ((data[k] ?? 255) < 180 || (data[k + 1] ?? 255) < 180 || (data[k + 2] ?? 255) < 180) {
+        found++
+      }
+    }
+    return found
+  }
+  // Inset past the board-edge grid line, whose antialiasing
+  // bleeds a gray column/row into the margin.
+  return {
+    right: count(boardRight + 3, 0, cell - 3, boardBottom),
+    bottom: count(0, boardBottom + 3, boardRight, cell - 3),
   }
 }
 
@@ -327,6 +372,18 @@ const harness: Harness = {
     const center = harness.cellCenter(i, j)
     return harness.pixelAt(center.x, center.y)
   },
+  marginPixels() {
+    if (puzzle === null) {
+      throw new Error('harness puzzle not created')
+    }
+    const { cell, offsetX, offsetY } = geometry()
+    return marginPixelCounts(
+      canvas(),
+      cell,
+      offsetX + puzzle.settings.width * cell,
+      offsetY + puzzle.settings.height * cell,
+    )
+  },
   createEditor(size) {
     editor?.destroy()
     editorChangeCount = 0
@@ -338,8 +395,22 @@ const harness: Harness = {
     })
     editor.init(blankEditorPuzzle(size))
   },
+  loadEditorJson(json) {
+    editor?.destroy()
+    editorChangeCount = 0
+    editor = new Editor({
+      container: editorContainer,
+      onChange: (): void => {
+        editorChangeCount++
+      },
+    })
+    editor.init(json)
+  },
   editorSetGridLength(value) {
     requireEditor().setGridLength(value)
+  },
+  editorSetGridStep(value) {
+    requireEditor().setGridStep(value)
   },
   editorSetPalette(colors) {
     requireEditor().setPalette(colors)
@@ -352,8 +423,15 @@ const harness: Harness = {
   },
   loadPuzzleJson(json) {
     game?.destroy()
+    received.length = 0
+    finishes = 0
     puzzle = json
-    game = new Nonogram({ container })
+    game = new Nonogram({
+      container,
+      onFinish: (): void => {
+        finishes++
+      },
+    })
     game.init(json)
   },
   editorState() {
@@ -379,7 +457,7 @@ const harness: Harness = {
     }
   },
   editorCellCenter(i, j) {
-    const cell = editorCanvas().clientWidth / requireEditor().getState().width
+    const cell = editorCanvas().clientWidth / (requireEditor().getState().width + 1)
     return { x: (i + 0.5) * cell, y: (j + 0.5) * cell }
   },
   editorCellPixel(i, j) {
@@ -398,6 +476,11 @@ const harness: Harness = {
       1,
     ).data
     return [data[0] ?? -1, data[1] ?? -1, data[2] ?? -1, data[3] ?? -1]
+  },
+  editorMarginPixels() {
+    const state = requireEditor().getState()
+    const cell = editorCanvas().clientWidth / (state.width + 1)
+    return marginPixelCounts(editorCanvas(), cell, state.width * cell, state.height * cell)
   },
   editorCursorStyle() {
     return editorCanvas().style.cursor

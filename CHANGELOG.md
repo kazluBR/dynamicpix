@@ -467,6 +467,108 @@ the editor is at 1.2.3.
   nonogram; DOM node count is now 12 — canvas + palette +
   controls — still a handful, not thousands).
 
+- Editor to nonogram round-trip (Task 5.3, Checkpoint 3): Phase 5
+  closes with proof that the editor and the nonogram talk to each
+  other through the puzzle JSON, exercised end to end in a real
+  browser (`tests/e2e/roundtrip.spec.ts`). Three cases: a puzzle
+  drawn by hand in the editor with real pointer gestures (drag
+  preview committing on release, palette color selection), and
+  the Mario and Pikachu fixtures loaded into the editor — in each
+  case `generateJson()` output is loaded into the nonogram and
+  played to completion with real pointer drags, one horizontal
+  run at a time, ending in a valid `check()` and exactly one
+  `onFinish`; the regenerated fixture JSON reproduces the
+  original exactly (colors, settings, points and clue lists), and
+  the final board state equals the generated points. The E2E
+  harness gained `loadEditorJson`, and `loadPuzzleJson` now wires
+  `onFinish` like the other game loaders. No integration defect
+  surfaced, so no library code changed in this task. From here
+  the v2 is usable — editor and nonogram both playable in Canvas;
+  the remaining phases are responsiveness/accessibility (Phase 6)
+  and packaging/release (Phase 7). Tests: unit tests unchanged
+  (268 passing); E2E grows from 27 to 30 (the three round-trip
+  cases).
+- Editor visual adjustment (Task 5.3, additional commit): after
+  testing the editor locally, the author asked for the v1 spatial
+  layout back. The six size arrows moved from a row above the
+  board to their v1 positions around it — height arrows centered
+  below the grid, width arrows mid-height to its right, combined
+  arrows on the bottom-right diagonal, decrease nearer the board
+  than increase in each pair — still real buttons with the same
+  labels and disabled bounds; the clear button sits between the
+  palette and the board, outside the arrow arrangement. The
+  editor canvas also stopped fitting the container width (which
+  made arrow resizes invisible on a blank board: the canvas kept
+  its size and the cells shrank) and now uses the natural v1 cell
+  size of 20 CSS pixels, so the board visibly grows and shrinks
+  when resized and the host page scrolls if needed. The nonogram
+  keeps its container fit. No semantics changed: step is still
+  `gridLength`, bounds are still 3 and 125x50, the drawing is
+  preserved and `generateJson` is untouched. Tests: unit tests
+  unchanged (268 passing); E2E grows from 30 to 31 (arrow
+  positions relative to the canvas and the canvas growing from
+  100px to 200px on an increase-both click; the DOM node count
+  stays 12).
+- Grid step split (Task 5.3, additional commit): testing the
+  editor locally, the author questioned the v1 `setGridLength`,
+  which coupled three things under one name — the size-arrow
+  step, the thick-line interval and a reset of the board to
+  `value` x `value`. The responsibilities are now separate: the
+  new `Editor.setGridStep(value)` changes only the step and the
+  thick-line interval, leaving board dimensions and the drawing
+  untouched (arrow bounds refresh for the new step, `onChange`
+  fires because the generated JSON changed), while
+  `setGridLength(value)` stays as a deprecated alias with the
+  full v1 step-plus-reset behavior for compatibility, to be
+  documented in the Phase 7 migration guide. The JSON format is
+  unchanged: the step is still written as `settings.gridLength`
+  and read back on `init`; internally the concept is renamed to
+  "grid step" (session, editor renderer and controls). Tests:
+  unit tests grow from 268 to 270 (`setGridStep` semantics and
+  validation, thick lines moving to the new interval; the
+  deprecated alias keeps its v1 test); E2E grows from 31 to 32
+  (draw, `setGridStep(3)`, increase-both grows 5x5 to 8x8 with
+  no reset, arrow bounds refresh for the new step).
+- `setGridLength` resize-only (Task 5.3, additional commit):
+  testing the split above, the author noticed the deprecated
+  alias still dragged the step along — `setGridLength(10)` after
+  `setGridStep(3)` made the next increase-both jump 10x10 to
+  20x20 instead of 13x13. He explicitly accepted breaking with
+  v1 here, as v1 has no users: in v2 `setGridLength(value)` only
+  resizes the board to `value` x `value` and preserves the
+  current grid step, so `generateJson()` keeps writing the
+  preserved step as `settings.gridLength`. This supersedes the
+  full-v1-behavior alias described in the entry above; the
+  method stays `@deprecated` in favor of `setGridStep`, to be
+  documented in the Phase 7 migration guide. Tests: unit and
+  E2E counts unchanged (270 unit, 32 E2E); the alias test and
+  the `setGridStep` E2E now cover the author's scenario
+  (5x5, step 3, increase-both to 8x8, `setGridLength(10)`,
+  increase-both to 13x13, JSON `gridLength` still 3).
+
+- Calculated values (Task 5.3, additional commit): v1 parity
+  recovered after the author's local testing — the feature was
+  missing from the plan/spec parity inventory. Both boards again
+  show the two numbers that follow the pointer: the horizontal
+  run length of the hovered cell's color right of its row and
+  the vertical run length below its column, bold serif sized to
+  the cell, in the cell's color (gray over an empty cell, whose
+  empty run is counted), growing with the drag preview and
+  clearing when the pointer leaves the board. The counting is
+  shared core logic (`src/core/calculated.ts`,
+  `computeCalculatedValues` with a preview overlay), drawn by
+  both renderers from the shared `CanvasRenderer` base; the
+  canvas gained a one-cell trailing margin on the right and
+  bottom to hold the numbers, so the editor canvas is now
+  `(width + 1) x (height + 1)` cells at the natural 20px and
+  the nonogram fit includes the margin. No public API or JSON
+  format change. Tests: unit tests grow from 270 to 281 (core
+  counting at edges, empty runs, interrupting colors, marks
+  ignored, paint/erase preview overlay; both renderers drawing
+  the numbers in the margin); E2E grows from 32 to 34 (editor
+  and nonogram: margin blank without pointer, numbers present
+  during the drag preview and on hover, cleared on leave).
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:

@@ -447,7 +447,7 @@ describe('toPuzzleJson (Task 3.1)', () => {
     expect(parsePuzzle(json)).toEqual(json)
   })
 
-  it('rejects a non-positive gridLength', () => {
+  it('rejects a non-positive grid step', () => {
     const model = createModel(blankPuzzle(2, 2))
     expect(() => toPuzzleJson(model, 0)).toThrowError(RangeError)
     expect(() => toPuzzleJson(model, 1.5)).toThrowError(RangeError)

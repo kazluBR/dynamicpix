@@ -96,8 +96,12 @@ export class FacadeSession {
   selectedColor: CellIndex = toCellIndex(0, 1)
   /** Whether the mark tool is selected instead of a color (v1 `markSelected`). */
   markMode = false
-  /** Grid setting carried into the editor JSON (v1 `gridLength`). */
-  gridLength = 5
+  /**
+   * Grid step: size-arrow step and thick-line interval, carried
+   * into the editor JSON as `settings.gridLength` (v1 field name,
+   * kept for format compatibility; Task 5.3).
+   */
+  gridStep = 5
   /** Current zoom factor; 1 is the natural size. */
   zoom = 1
 
@@ -127,7 +131,7 @@ export class FacadeSession {
       model.loadState(saveState)
     }
     this.model = model
-    this.gridLength = puzzle.settings.gridLength
+    this.gridStep = puzzle.settings.gridLength
     // v1 selects the first paintable color on init (`data.colors[1]`).
     this.selectedColor = toCellIndex(puzzle.colors.length > 1 ? 1 : 0, puzzle.colors.length)
     this.markMode = false

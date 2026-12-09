@@ -44,12 +44,16 @@ test.describe('editor Canvas renderer', () => {
       await page.evaluate((n) => window.harness.createEditor(n), size)
       await expect(page.locator('#editor canvas')).toHaveCount(1)
       const nodes = await page.evaluate(() => window.harness.editorNodeCount())
-      // One canvas + palette (group + 2 buttons) + controls
-      // (group + 7 buttons) — a handful, not thousands.
+      // One canvas + palette (group + 2 buttons) + clear button +
+      // controls (group + 6 arrow buttons) — a handful, not
+      // thousands.
       expect(nodes).toBe(12)
+      // Natural v1 cell size (20 CSS px): the board is as large as
+      // the grid plus the one-cell calculated-values margin; it
+      // does not fit the 640px container.
       const canvasSize = await page.evaluate(() => window.harness.editorCanvasSize())
-      expect(canvasSize.cssWidth).toBe(640)
-      expect(canvasSize.cssHeight).toBe(640)
+      expect(canvasSize.cssWidth).toBe((size + 1) * 20)
+      expect(canvasSize.cssHeight).toBe((size + 1) * 20)
       expect(await page.evaluate(() => window.harness.editorCellPixel(0, 0))).toEqual(WHITE)
       const screenshot = await page.locator('#editor').screenshot()
       await info.attach(`editor-${size}x${size}.png`, {
@@ -155,7 +159,7 @@ test.describe('editor Canvas renderer', () => {
     ])
   })
 
-  test('size arrows step width and height by gridLength within v1 bounds', async ({ page }) => {
+  test('size arrows step width and height by the grid step within v1 bounds', async ({ page }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.createEditor(5))
     const cell = await editorCellPoint(page, 0, 0)
@@ -182,6 +186,109 @@ test.describe('editor Canvas renderer', () => {
     expect(json.points[0]).toHaveLength(5)
   })
 
+  test('setGridStep changes the arrow step without resetting the board', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.createEditor(5))
+    const cell = await editorCellPoint(page, 0, 0)
+    await page.mouse.click(cell.x, cell.y)
+    const controls = page.locator('#editor [aria-label="Editor controls"]')
+    await page.evaluate(() => window.harness.editorSetGridStep(3))
+    let state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(5)
+    expect(state.height).toBe(5)
+    expect(state.cells[0]).toBe(1)
+    // Decrease would cross the minimum dimension (5 - 3 < 3), so
+    // the bounds refresh for the new step keeps it disabled.
+    await expect(controls.getByLabel('Decrease width', { exact: true })).toBeDisabled()
+    // Increase both now grows by 3, with no reset to 3x3 first.
+    await controls.getByLabel('Increase width and height').click()
+    state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(8)
+    expect(state.height).toBe(8)
+    expect(state.cells[0]).toBe(1)
+    // At 8x8 a decrease step of 3 is back within bounds.
+    await expect(controls.getByLabel('Decrease width', { exact: true })).toBeEnabled()
+    // The deprecated setGridLength only resizes in v2: the board
+    // goes to 10x10 but the step stays 3 (v1 also set the step
+    // to 10, so the next increase jumped 10 -> 20).
+    await page.evaluate(() => window.harness.editorSetGridLength(10))
+    state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(10)
+    expect(state.height).toBe(10)
+    expect(state.cells[0]).toBe(1)
+    await controls.getByLabel('Increase width and height').click()
+    state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(13)
+    expect(state.height).toBe(13)
+    const json = await page.evaluate(() => window.harness.editorJson())
+    expect(json.settings.gridLength).toBe(3)
+  })
+
+  test('size arrows sit around the board in the v1 layout and resizing grows the canvas', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.createEditor(5))
+    const controls = page.locator('#editor [aria-label="Editor controls"]')
+    const canvasBox = await page.locator('#editor canvas').boundingBox()
+    if (canvasBox === null) {
+      throw new Error('editor canvas bounding box missing')
+    }
+    const boxOf = async (
+      label: string,
+    ): Promise<{ x: number; y: number; width: number; height: number }> => {
+      const box = await controls.getByLabel(label, { exact: true }).boundingBox()
+      if (box === null) {
+        throw new Error(`bounding box missing for ${label}`)
+      }
+      return box
+    }
+    const canvasRight = canvasBox.x + canvasBox.width
+    const canvasBottom = canvasBox.y + canvasBox.height
+    // Width arrows: right of the board, vertically within it,
+    // decrease nearer than increase.
+    const decreaseWidth = await boxOf('Decrease width')
+    const increaseWidth = await boxOf('Increase width')
+    expect(decreaseWidth.x).toBeGreaterThanOrEqual(canvasRight)
+    expect(increaseWidth.x).toBeGreaterThan(decreaseWidth.x)
+    for (const box of [decreaseWidth, increaseWidth]) {
+      expect(box.y).toBeGreaterThanOrEqual(canvasBox.y)
+      expect(box.y + box.height).toBeLessThanOrEqual(canvasBottom)
+    }
+    // Height arrows: below the board, horizontally within it,
+    // decrease nearer than increase.
+    const decreaseHeight = await boxOf('Decrease height')
+    const increaseHeight = await boxOf('Increase height')
+    expect(decreaseHeight.y).toBeGreaterThanOrEqual(canvasBottom)
+    expect(increaseHeight.y).toBeGreaterThan(decreaseHeight.y)
+    for (const box of [decreaseHeight, increaseHeight]) {
+      expect(box.x).toBeGreaterThanOrEqual(canvasBox.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(canvasRight)
+    }
+    // Combined arrows: bottom-right diagonal, decrease nearer the
+    // corner than increase.
+    const decreaseBoth = await boxOf('Decrease width and height')
+    const increaseBoth = await boxOf('Increase width and height')
+    expect(decreaseBoth.x).toBeGreaterThanOrEqual(canvasRight)
+    expect(decreaseBoth.y).toBeGreaterThanOrEqual(canvasBottom)
+    expect(increaseBoth.x).toBeGreaterThan(decreaseBoth.x)
+    expect(increaseBoth.y).toBeGreaterThan(decreaseBoth.y)
+
+    // Resizing visibly grows the canvas at the natural cell size:
+    // 5x5 plus the margin at 20px cells is 120px, one both-step
+    // (to 10x10) makes it 220px.
+    const before = await page.evaluate(() => window.harness.editorCanvasSize())
+    expect(before.cssWidth).toBe(120)
+    expect(before.cssHeight).toBe(120)
+    await controls.getByLabel('Increase width and height').click()
+    const after = await page.evaluate(() => window.harness.editorCanvasSize())
+    expect(after.cssWidth).toBe(220)
+    expect(after.cssHeight).toBe(220)
+    const state = await page.evaluate(() => window.harness.editorState())
+    expect(state.width).toBe(10)
+    expect(state.height).toBe(10)
+  })
+
   test('clear button blanks the drawing and undo restores it', async ({ page }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.createEditor(5))
@@ -189,11 +296,50 @@ test.describe('editor Canvas renderer', () => {
     await page.mouse.click(cell.x, cell.y)
     expect(await page.evaluate(() => window.harness.editorCellPixel(2, 2))).toEqual(BLACK)
     const changes = await page.evaluate(() => window.harness.editorChanges())
-    await page.locator('#editor [aria-label="Editor controls"]').getByLabel('Clear drawing').click()
+    await page.locator('#editor').getByLabel('Clear drawing').click()
     expect(await page.evaluate(() => window.harness.editorCellPixel(2, 2))).toEqual(WHITE)
     expect(await page.evaluate(() => window.harness.editorChanges())).toBe(changes + 1)
     await page.evaluate(() => window.harness.editorUndo())
     expect(await page.evaluate(() => window.harness.editorCellPixel(2, 2))).toEqual(BLACK)
+  })
+
+  test('calculated values follow the pointer, the preview, and clear on leave', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.createEditor(5))
+    await page.locator('#editor canvas').scrollIntoViewIfNeeded()
+    // No pointer on the board: the margin is blank.
+    expect(await page.evaluate(() => window.harness.editorMarginPixels())).toEqual({
+      right: 0,
+      bottom: 0,
+    })
+    // Drag a 3-cell segment: during the preview both calculated
+    // numbers are already drawn in the margin.
+    const start = await editorCellPoint(page, 0, 0)
+    const end = await editorCellPoint(page, 2, 0)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 5 })
+    await page.waitForTimeout(50)
+    const during = await page.evaluate(() => window.harness.editorMarginPixels())
+    expect(during.right).toBeGreaterThan(0)
+    expect(during.bottom).toBeGreaterThan(0)
+    await page.mouse.up()
+    // Hovering the committed run keeps the numbers; leaving the
+    // board clears them.
+    const hover = await editorCellPoint(page, 1, 0)
+    await page.mouse.move(hover.x, hover.y)
+    await page.waitForTimeout(50)
+    const hovering = await page.evaluate(() => window.harness.editorMarginPixels())
+    expect(hovering.right).toBeGreaterThan(0)
+    expect(hovering.bottom).toBeGreaterThan(0)
+    await page.mouse.move(5, 5)
+    await page.waitForTimeout(50)
+    expect(await page.evaluate(() => window.harness.editorMarginPixels())).toEqual({
+      right: 0,
+      bottom: 0,
+    })
   })
 
   test('generateJson structure at 5x5 and 20x20 loads into the nonogram', async ({ page }) => {
