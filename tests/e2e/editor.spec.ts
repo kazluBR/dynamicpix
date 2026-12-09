@@ -45,9 +45,11 @@ test.describe('editor Canvas renderer', () => {
       await expect(page.locator('#editor canvas')).toHaveCount(1)
       const nodes = await page.evaluate(() => window.harness.editorNodeCount())
       // One canvas + palette (group + 2 buttons) + clear button +
-      // controls (group + 6 arrow buttons) — a handful, not
-      // thousands.
-      expect(nodes).toBe(12)
+      // controls (group + 6 arrow buttons) + ARIA layer (2 live
+      // regions + clue fallback: group + 2 lists + one item per
+      // row/column, Task 6.3) — O(width + height), never one node
+      // per cell.
+      expect(nodes).toBe(12 + 2 + 3 + 2 * size)
       // Natural v1 cell size (20 CSS px): the board is as large as
       // the grid plus the one-cell calculated-values margin; it
       // does not fit the 640px container.
@@ -83,7 +85,7 @@ test.describe('editor Canvas renderer', () => {
         (window as unknown as { editorCanvasRef: Element | null }).editorCanvasRef,
     )
     expect(sameCanvas).toBe(true)
-    expect(await page.evaluate(() => window.harness.editorNodeCount())).toBe(12)
+    expect(await page.evaluate(() => window.harness.editorNodeCount())).toBe(12 + 2 + 3 + 40)
     const state = await page.evaluate(() => window.harness.editorState())
     expect(state.width).toBe(20)
     expect(state.cells[0]).toBe(1)

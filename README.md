@@ -59,6 +59,17 @@ conflict with host-page shortcuts; buttons inside the container
 (palette, zoom, editor controls) keep their native keyboard
 behavior.
 
+## Accessibility (v2, in development)
+
+The board canvas is labeled for screen readers
+(`role="application"` with the board size and keys), moving the
+cell focus announces the cell (for example "row 3, column 4,
+painted, blue"), painting announces progress, and completing the
+puzzle is announced assertively. The clues are also available as
+text lists next to the board for screen readers, in solving
+order. There is no DOM node per cell: the layer is two live
+regions plus one list item per row and column.
+
 ## Files
 
 On /dist you can find the files you need

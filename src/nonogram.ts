@@ -26,6 +26,8 @@
 // in v1, so a host page can relay moves between two instances
 // without an echo loop.
 
+import { AriaLayer, boardLabel, cellLabel, colorName, progressLabel } from './a11y/aria.js'
+import { ClueFallback } from './a11y/fallback.js'
 import { applyMove, revertMove } from './core/events.js'
 import { toCellIndex } from './core/parse.js'
 import type { CellIndex, Move, PuzzleJson, PuzzleState, ValidationReport } from './core/types.js'
@@ -87,6 +89,8 @@ export class Nonogram {
   private keyboardHandler: KeyboardHandler | null = null
   private palette: ColorPalette | null = null
   private zoomControls: ZoomControls | null = null
+  private ariaLayer: AriaLayer | null = null
+  private clueFallback: ClueFallback | null = null
   /**
    * Canvas width in CSS pixels at zoom 1: the container fit width
    * when the host page gives one, else the natural v1 size. The
@@ -189,6 +193,7 @@ export class Nonogram {
     })
     this.pointerHandler = handler
     handler.attach(canvas)
+    this.attachA11y(canvas, puzzle)
     this.attachKeyboard(renderer, puzzle)
     this.palette = ColorPalette.create(this.container, canvas, puzzle.colors, (index): void =>
       this.selectColor(index),
@@ -226,6 +231,7 @@ export class Nonogram {
       onFocusChange: (cell): void => {
         renderer.setHighlight(cell)
         renderer.setKeyboardFocus(cell)
+        this.announceCell(cell)
       },
       onGestureStart: (kind, cell): boolean => this.startKeyboardGesture(kind, cell),
       onGestureMove: (cell): void => this.moveKeyboardGesture(cell),
@@ -277,10 +283,101 @@ export class Nonogram {
     this.palette = null
     this.zoomControls?.destroy()
     this.zoomControls = null
+    this.ariaLayer?.destroy()
+    this.ariaLayer = null
+    this.clueFallback?.destroy()
+    this.clueFallback = null
+  }
+
+  /**
+   * Attaches the ARIA layer (Task 6.3): the canvas is labeled as
+   * an application, keyboard focus and progress are announced
+   * through live regions, and the clues are mirrored as text
+   * lists next to the board. No node per cell — two live regions
+   * plus one list item per row/column.
+   */
+  private attachA11y(canvas: HTMLCanvasElement, puzzle: PuzzleJson): void {
+    const layer = new AriaLayer(
+      this.container,
+      canvas,
+      boardLabel('nonogram', puzzle.settings.width, puzzle.settings.height),
+    )
+    this.ariaLayer = layer
+    this.clueFallback = new ClueFallback(this.container, layer.fallbackId)
+    this.clueFallback.update(puzzle.horizontalNumbers, puzzle.verticalNumbers, puzzle.colors)
+  }
+
+  /** Announces the keyboard-focused cell to screen readers. */
+  private announceCell(cell: { i: number; j: number } | null): void {
+    if (cell === null || this.ariaLayer === null) {
+      return
+    }
+    const model = this.session.requireModel()
+    const colorIndex = model.getCell(cell)
+    this.ariaLayer.announce(
+      cellLabel({
+        position: cell,
+        colorIndex,
+        color: model.colors[colorIndex] ?? '',
+        marked: model.isMarked(cell),
+      }),
+    )
+  }
+
+  /** Announces solve progress after a committed local gesture. */
+  private announceProgress(): void {
+    if (this.ariaLayer === null || this.wasValid) {
+      return
+    }
+    const model = this.session.requireModel()
+    let correctCells = 0
+    let solutionCells = 0
+    let completeRows = 0
+    let completeColumns = 0
+    for (let j = 0; j < model.height; j++) {
+      let rowComplete = true
+      for (let i = 0; i < model.width; i++) {
+        const solution = model.getSolutionCell({ i, j })
+        if (solution !== 0) {
+          solutionCells += 1
+          if (model.getCell({ i, j }) === solution) {
+            correctCells += 1
+          }
+        }
+        if (model.getCell({ i, j }) !== solution) {
+          rowComplete = false
+        }
+      }
+      if (rowComplete) {
+        completeRows += 1
+      }
+    }
+    for (let i = 0; i < model.width; i++) {
+      let columnComplete = true
+      for (let j = 0; j < model.height; j++) {
+        if (model.getCell({ i, j }) !== model.getSolutionCell({ i, j })) {
+          columnComplete = false
+          break
+        }
+      }
+      if (columnComplete) {
+        completeColumns += 1
+      }
+    }
+    this.ariaLayer.announce(
+      progressLabel({
+        correctCells,
+        solutionCells,
+        completeRows,
+        totalRows: model.height,
+        completeColumns,
+        totalColumns: model.width,
+      }),
+    )
   }
 
   /** Selects a palette color by index (1 is the first paintable color). */
-  private selectColor(index: number): void {
+  private selectColor(index: number, announce = false): void {
     const puzzle = this.puzzle
     if (puzzle === null || index < 1 || index >= puzzle.colors.length) {
       return
@@ -289,6 +386,9 @@ export class Nonogram {
     this.session.markMode = false
     this.palette?.refresh(this.session.selectedColor)
     this.refreshCursor()
+    if (announce) {
+      this.ariaLayer?.announce(`Color ${colorName(puzzle.colors[index] ?? '', index)} selected.`)
+    }
   }
 
   /**
@@ -314,7 +414,7 @@ export class Nonogram {
     const paintable = puzzle.colors.length - 1
     const current = this.session.selectedColor - 1
     const next = (current + direction + paintable) % paintable
-    this.selectColor(next + 1)
+    this.selectColor(next + 1, true)
   }
 
   /**
@@ -402,6 +502,7 @@ export class Nonogram {
     // reflect the landed board, not the preview.
     this.drawBands(bands.rows, bands.columns)
     this.notifyIfFinished()
+    this.announceProgress()
   }
 
   /**
@@ -650,6 +751,7 @@ export class Nonogram {
     const valid = this.check().result === 'valid'
     if (valid && !this.wasValid) {
       this.onFinish?.()
+      this.ariaLayer?.announce('Puzzle complete. Well done!', 'assertive')
     }
     this.wasValid = valid
   }

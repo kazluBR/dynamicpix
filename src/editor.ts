@@ -33,6 +33,8 @@
 // for the Editor (zoom is a Nonogram API in v2), so they are not
 // implemented here — recorded in CHANGELOG.md.
 
+import { AriaLayer, boardLabel, cellLabel, colorName } from './a11y/aria.js'
+import { ClueFallback } from './a11y/fallback.js'
 import { createModel, toPuzzleJson } from './core/model.js'
 import { toCellIndex } from './core/parse.js'
 import { createPuzzleState } from './core/state.js'
@@ -82,6 +84,8 @@ export class Editor {
   private keyboardHandler: KeyboardHandler | null = null
   private palette: ColorPalette | null = null
   private controls: EditorControls | null = null
+  private ariaLayer: AriaLayer | null = null
+  private clueFallback: ClueFallback | null = null
   private gesture: LocalGesture | null = null
 
   constructor(options: EditorOptions) {
@@ -129,6 +133,7 @@ export class Editor {
     this.resizeRenderer()
     this.refreshCursor()
     this.attachInput(renderer)
+    this.attachA11y(renderer)
     this.attachControls(renderer)
   }
 
@@ -247,6 +252,7 @@ export class Editor {
       onFocusChange: (cell): void => {
         renderer.setHighlight(cell)
         renderer.setKeyboardFocus(cell)
+        this.announceCell(cell)
       },
       onGestureStart: (_kind, cell): boolean => this.startKeyboardGesture(cell),
       onGestureMove: (cell): void => this.moveKeyboardGesture(cell),
@@ -296,6 +302,50 @@ export class Editor {
     this.palette = null
     this.controls?.destroy()
     this.controls = null
+    this.ariaLayer?.destroy()
+    this.ariaLayer = null
+    this.clueFallback?.destroy()
+    this.clueFallback = null
+  }
+
+  /**
+   * Attaches the ARIA layer (Task 6.3): the canvas is labeled as
+   * an application, keyboard focus and drawing changes are
+   * announced through live regions, and the clues of the current
+   * drawing are mirrored as text lists (kept current by
+   * `notifyChange`). No node per cell — two live regions plus
+   * one list item per row/column.
+   */
+  private attachA11y(renderer: EditorRenderer): void {
+    const canvas = renderer.getCanvas()
+    if (canvas === null) {
+      return
+    }
+    const model = this.session.requireModel()
+    const layer = new AriaLayer(
+      this.container,
+      canvas,
+      boardLabel('editor', model.width, model.height),
+    )
+    this.ariaLayer = layer
+    this.clueFallback = new ClueFallback(this.container, layer.fallbackId)
+  }
+
+  /** Announces the keyboard-focused cell to screen readers. */
+  private announceCell(cell: { i: number; j: number } | null): void {
+    if (cell === null || this.ariaLayer === null) {
+      return
+    }
+    const model = this.session.requireModel()
+    const colorIndex = model.getCell(cell)
+    this.ariaLayer.announce(
+      cellLabel({
+        position: cell,
+        colorIndex,
+        color: model.colors[colorIndex] ?? '',
+        marked: model.isMarked(cell),
+      }),
+    )
   }
 
   /** Cycles the selected paint color (`C` / `Shift+C` and middle button). */
@@ -311,6 +361,9 @@ export class Editor {
     this.session.markMode = false
     this.palette?.refresh(this.session.selectedColor)
     this.refreshCursor()
+    this.ariaLayer?.announce(
+      `Color ${colorName(colors[this.session.selectedColor] ?? '', this.session.selectedColor)} selected.`,
+    )
   }
 
   /**
@@ -384,6 +437,11 @@ export class Editor {
     }
     this.session.recordState()
     this.notifyChange()
+    const painted = this.session
+      .requireModel()
+      .toState()
+      .cells.filter((cell) => cell !== 0).length
+    this.ariaLayer?.announce(`Drawing updated: ${painted} painted cells.`)
   }
 
   /** Discards a canceled drag preview; the model was never touched. */
@@ -538,7 +596,9 @@ export class Editor {
     this.session.replaceModel(resized)
     this.resizeRenderer()
     this.refreshControls()
+    this.ariaLayer?.setBoardLabel(boardLabel('editor', width, height))
     this.notifyChange()
+    this.ariaLayer?.announce(`Board resized to ${width} columns by ${height} rows.`)
   }
 
   /**
@@ -562,6 +622,7 @@ export class Editor {
     this.session.renderer.draw(null)
     this.session.recordState()
     this.notifyChange()
+    this.ariaLayer?.announce('Drawing cleared.')
   }
 
   /**
@@ -622,7 +683,9 @@ export class Editor {
   }
 
   private notifyChange(): void {
-    this.onChange?.(this.generateJson())
+    const json = this.generateJson()
+    this.clueFallback?.update(json.horizontalNumbers, json.verticalNumbers, json.colors)
+    this.onChange?.(json)
   }
 }
 

@@ -643,6 +643,37 @@ the editor is at 1.2.3.
   model and committing one segment on release, focus loss
   mid-hold discarding the preview).
 
+- ARIA layer and textual clue fallback (Task 6.3): the Canvas
+  boards are screen-reader accessible without a node per cell.
+  The canvas carries `role="application"` and a label describing
+  the board and its keys; keyboard focus movement announces the
+  cell (`row 3, column 4, painted, blue`) through a polite live
+  region fed by the single Task 6.2 focus-change callback,
+  committed moves announce progress (solution cells painted,
+  complete rows/columns), completion is assertive, and color
+  cycling, editor drawing updates, clear and board resize are
+  announced too. The clues are mirrored as visually hidden text
+  lists (one item per row/column, read in solving order — stored
+  clues are reverse order), referenced from the canvas via
+  `aria-describedby` and kept current as the editor drawing
+  changes. DOM cost is O(width + height): two live regions plus
+  the clue lists, never O(width * height). Contrast verified:
+  clue numbers are black or white over their run-color square,
+  whichever reads better (v1 always used white, unreadable on
+  light runs), validated-line numbers keep their run color
+  adjusted to WCAG 4.5:1 against the background, the
+  calculated-values gray darkened from #808080 to #767676
+  (4.5:1 on white), and the double black/white focus ring
+  contrasts against any cell color. Validation is automated:
+  unit tests for labels, color naming and contrast math, E2E
+  asserting roles, labels, live announcements and fallback text
+  in both boards. No axe dependency was added (the assertions
+  cover the attributes directly). Testing with a real screen
+  reader (NVDA/VoiceOver) has NOT been done yet and remains
+  pending for the author before the 2.0.0 release; this entry
+  records that honestly instead of claiming it. Tests: unit
+  tests grow from 302 to 316, E2E from 48 to 50.
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:

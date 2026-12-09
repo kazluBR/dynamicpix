@@ -3,7 +3,9 @@
 // undo/redo and color cycling from the keyboard alone, in both
 // the nonogram and the editor — including holding Space/Enter/X
 // like the mouse button (preview while held, commit on release).
-// The ARIA layer tests join this file in Task 6.3.
+// Task 6.3 adds the ARIA layer: canvas role/label, live-region
+// announcements for cell focus, progress and completion, and the
+// textual clue fallback, in both boards.
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -244,5 +246,88 @@ test.describe('keyboard input', () => {
     state = await page.evaluate(() => window.harness.getState())
     expect([...state.cells].every((cell) => cell === 0)).toBe(true)
     expect(await page.evaluate(() => window.harness.receivedMoves())).toHaveLength(1)
+  })
+})
+
+test.describe('ARIA layer', () => {
+  test('nonogram canvas is labeled, clues are text, focus and progress announce', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(5))
+    const canvas = page.locator('#board canvas')
+    await expect(canvas).toHaveAttribute('role', 'application')
+    await expect(canvas).toHaveAttribute('aria-label', /Nonogram puzzle, 5 columns by 5 rows/)
+    const describedBy = await canvas.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    // Textual clue fallback, in solving order (stored clues are
+    // reverse order): generated 5x5 rows solve as 2 + 1, 2 + 1,
+    // 2 + 1, 2, 2.
+    const clues = page.locator(`#${describedBy ?? ''}`)
+    await expect(clues).toHaveAttribute('aria-label', 'Puzzle clues')
+    await expect(clues.locator('ul[aria-label="Row clues"] li')).toHaveText([
+      'Row 1: 2 black, 1 black',
+      'Row 2: 2 black, 1 black',
+      'Row 3: 2 black, 1 black',
+      'Row 4: 2 black',
+      'Row 5: 2 black',
+    ])
+    await expect(clues.locator('ul[aria-label="Column clues"] li').first()).toHaveText(
+      'Column 1: 3 black',
+    )
+    // No node per cell: live regions + clue lists only.
+    const nodes = await page.evaluate(() => document.querySelectorAll('#board *').length)
+    expect(nodes).toBeLessThan(40)
+
+    const polite = page.locator('#board [data-dynamicpix-live="polite"]')
+    await expect(polite).toHaveAttribute('aria-live', 'polite')
+    await canvas.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(polite).toHaveText('row 1, column 2, empty')
+    await page.keyboard.press('ArrowLeft')
+    await expect(polite).toHaveText('row 1, column 1, empty')
+    // Painting announces progress (13 solution cells in the 5x5).
+    await page.keyboard.press(' ')
+    await expect(polite).toHaveText(
+      '1 of 13 solution cells painted (8%). 0 of 5 rows and 0 of 5 columns complete.',
+    )
+    // Navigating back over the painted cell announces its color.
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowLeft')
+    await expect(polite).toHaveText('row 1, column 1, painted, black')
+    // Completion is assertive.
+    await page.evaluate(() => window.harness.solve())
+    await expect(page.locator('#board [data-dynamicpix-live="assertive"]')).toHaveText(
+      'Puzzle complete. Well done!',
+    )
+  })
+
+  test('editor announces cells, color and drawing; clue fallback follows the drawing', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.createEditor(5))
+    const canvas = page.locator('#editor canvas')
+    await expect(canvas).toHaveAttribute('role', 'application')
+    await expect(canvas).toHaveAttribute('aria-label', /Nonogram editor, 5 columns by 5 rows/)
+    const describedBy = await canvas.getAttribute('aria-describedby')
+    const clues = page.locator(`#${describedBy ?? ''}`)
+    await expect(clues.locator('ul[aria-label="Row clues"] li').first()).toHaveText('Row 1: empty')
+
+    const polite = page.locator('#editor [data-dynamicpix-live="polite"]')
+    await canvas.focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(polite).toHaveText('row 2, column 1, empty')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press(' ')
+    await expect(polite).toHaveText('Drawing updated: 1 painted cells.')
+    await expect(clues.locator('ul[aria-label="Row clues"] li').first()).toHaveText(
+      'Row 1: 1 black',
+    )
+    await expect(clues.locator('ul[aria-label="Column clues"] li').first()).toHaveText(
+      'Column 1: 1 black',
+    )
+    await page.keyboard.press('c')
+    await expect(polite).toHaveText('Color red selected.')
   })
 })

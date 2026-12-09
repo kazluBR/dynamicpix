@@ -14,6 +14,7 @@
 // moves the highlight) belongs to `src/input/pointer-handler.ts`
 // (Task 4.3); the facade forwards hover cells to `setHighlight`.
 
+import { ensureContrast, readableTextOn } from '../a11y/aria.js'
 import type { CalculatedValues } from '../core/calculated.js'
 import type { PuzzleModel } from '../core/model.js'
 import type { CellPosition, Clue, PuzzleJson } from '../core/types.js'
@@ -21,9 +22,6 @@ import { CanvasRenderer } from './canvas-renderer.js'
 import type { ContainerSize } from './canvas-renderer.js'
 import type { PreviewSquare } from './canvas-renderer.js'
 import type { DirtyRegion } from './renderer.js'
-
-// v1 palette constant (src/legacy/nonogram.js).
-const NUMBER_DEFAULT_COLOR = '#ffffff'
 
 /** One transient drag-preview cell drawn over the model (Task 4.5). */
 export type NonogramPreviewSquare = PreviewSquare
@@ -292,12 +290,18 @@ export class NonogramRenderer extends CanvasRenderer {
       return
     }
     const runColor = this.model.colors[clue.color] ?? '#000000'
+    const background = this.model.colors[0] ?? '#ffffff'
     // Validated line: the clue square fades to the background and
     // the number turns bold in the run color (v1 #validate).
-    ctx.fillStyle = lineValid ? (this.model.colors[0] ?? '#ffffff') : runColor
+    // Contrast (Task 6.3): the number over its run-color square is
+    // black or white, whichever reads better (v1 always used
+    // white, unreadable on light runs), and the validated number
+    // keeps its run color darkened/lightened to WCAG 4.5:1
+    // against the background when needed.
+    ctx.fillStyle = lineValid ? background : runColor
     ctx.fillRect(cellX, cellY, size, size)
     ctx.font = lineValid ? `bold ${this.clueFont}` : this.clueFont
-    ctx.fillStyle = lineValid ? runColor : NUMBER_DEFAULT_COLOR
+    ctx.fillStyle = lineValid ? ensureContrast(runColor, background) : readableTextOn(runColor)
     ctx.fillText(String(clue.number), cellX + size / 2, cellY + size / 2)
   }
 
