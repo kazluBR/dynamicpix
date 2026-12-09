@@ -58,6 +58,13 @@ export interface PointerHandlerOptions {
   readonly onHover?: (cell: CellPosition | null) => void
   /** Reports the `C` color-cycle key: 1 for next, -1 for previous. */
   readonly onCycleColor?: (direction: 1 | -1) => void
+  /**
+   * Whether mark/unmark commands start a gesture. The editor has no
+   * mark layer (v1 editor painting was primary-button only), so it
+   * passes false and right-button / long-press / Ctrl+click input
+   * is ignored instead of marking. Defaults to true.
+   */
+  readonly allowMark?: boolean
   /** Touch long-press threshold in milliseconds. Defaults to 500. */
   readonly longPressMs?: number
   /** Animation-frame scheduler seam for tests. */
@@ -364,6 +371,11 @@ export class PointerHandler implements InputHandler {
       longPress,
     })
     if (command === null) {
+      return false
+    }
+    if (this.options.allowMark === false && command.kind !== 'paint') {
+      // Editor (Task 5.1): no mark layer, so mark/unmark input
+      // never starts a gesture.
       return false
     }
     this.gesture = {

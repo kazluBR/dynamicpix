@@ -15,9 +15,9 @@
 // duplication Phase 3 exists to eliminate (verified by the Task 3.5
 // gate).
 //
-// The renderer starts as a recording stub: the Nonogram facade
-// replaces it with the real Canvas renderer on init (Task 4.2),
-// the Editor keeps the stub until Phase 5. The stub satisfies the
+// The renderer starts as a recording stub: both facades replace
+// it with their real Canvas renderer on init (Nonogram Task 4.2,
+// Editor Task 5.1). The stub satisfies the
 // `Renderer` contract and remembers the calls it received, which
 // keeps the facades testable without a browser (and usable in
 // DOM-free environments, where the stub simply stays).
@@ -32,7 +32,7 @@ import type { DirtyRegion, Renderer } from './render/renderer.js'
 
 /**
  * Recording renderer stub used until a facade attaches its Canvas
- * renderer (Nonogram in Task 4.2, Editor in Phase 5) and in DOM-free
+ * renderer (Nonogram in Task 4.2, Editor in Task 5.1) and in DOM-free
  * environments. It draws nothing; it only remembers the calls so
  * facade behavior stays observable in tests.
  */
@@ -138,8 +138,8 @@ export class FacadeSession {
   }
 
   /**
-   * Replaces the renderer (the Nonogram facade attaches its Canvas
-   * renderer on init, Task 4.2), destroying the previous one. The
+   * Replaces the renderer (facades attach their Canvas renderer
+   * on init), destroying the previous one. The
    * caller sizes and draws the new renderer.
    */
   setRenderer(renderer: Renderer): void {

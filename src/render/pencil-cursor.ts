@@ -18,3 +18,22 @@ export function pencilCursor(color: string): string {
     `9.768-21.148l-2.816 2.817 5.691 5.691 2.816-2.819-5.691-5.689z'/></svg>`
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 32, pointer`
 }
+
+/**
+ * Custom board cursor (Task 4.5, shared by both facades since
+ * Task 5.1). A string is used as the complete CSS `cursor` value
+ * (for example `'crosshair'` or `'url("/cursor.png") 0 32, pointer'`).
+ * A function receives the selected palette color as a CSS string
+ * and returns the complete CSS `cursor` value; it runs on init and
+ * on every color change. Without this option the board shows the
+ * v1 pencil cursor filled with the selected color.
+ */
+export type BoardCursor = string | ((selectedColor: string) => string)
+
+/** Resolves a {@link BoardCursor} option for the selected color. */
+export function resolveBoardCursor(cursor: BoardCursor | undefined, selectedColor: string): string {
+  if (cursor === undefined) {
+    return pencilCursor(selectedColor)
+  }
+  return typeof cursor === 'string' ? cursor : cursor(selectedColor)
+}

@@ -10,9 +10,15 @@
 // operations (`check`, `solve`, freeze, move relaying) live in
 // `src/nonogram.ts`.
 //
-// Phase 3 scope: the renderer is the recording stub from
-// `facade-session.ts` and there is no pointer input yet — the
-// Canvas editor renderer arrives in Phase 5. The v1 editor also
+// Since Task 5.1 the facade attaches the real Canvas editor
+// renderer (`src/render/editor-renderer.ts`) on init plus the
+// Pointer Events handler with drag preview, pencil cursor and
+// middle-button color cycling, reusing the Phase 4 interaction
+// path; the editor has no mark layer, so right-button/long-press
+// input is ignored, as in v1. HTML palette buttons, size arrows
+// and clear are Task 5.2. In DOM-free environments the recording
+// stub stays, keeping the facade testable without a browser. The
+// v1 editor also
 // had `maximize` / `minimize`; spec section 2.4 does not list them
 // for the Editor (zoom is a Nonogram API in v2), so they are not
 // implemented here — recorded in CHANGELOG.md.
@@ -22,9 +28,23 @@ import { toCellIndex } from './core/parse.js'
 import { createPuzzleState } from './core/state.js'
 import type { CellIndex, PuzzleJson, PuzzleState } from './core/types.js'
 import { FacadeSession } from './facade-session.js'
+import { LocalGesture } from './input/local-gesture.js'
+import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
+import { PointerHandler } from './input/pointer-handler.js'
+import { EditorRenderer } from './render/editor-renderer.js'
+import { resolveBoardCursor } from './render/pencil-cursor.js'
+import type { BoardCursor } from './render/pencil-cursor.js'
+
+/** Custom board cursor; see `BoardCursor` in `src/render/pencil-cursor.ts`. */
+export type EditorCursor = BoardCursor
+
+/** Natural cell size in CSS pixels (the v1 default size). */
+const BASE_CELL_SIZE = 20
 
 export interface EditorOptions {
   readonly container: HTMLElement
+  /** Custom board cursor; defaults to the v1 pencil (Task 5.1). */
+  readonly cursor?: EditorCursor
   /** Called with the generated puzzle JSON after every change to the drawing. */
   readonly onChange?: (json: PuzzleJson) => void
   readonly maxHistory?: number
@@ -37,10 +57,23 @@ export interface EditorOptions {
 export class Editor {
   private readonly session: FacadeSession
   private readonly onChange: ((json: PuzzleJson) => void) | undefined
+  private readonly container: HTMLElement
+  private readonly cursor: EditorCursor | undefined
+  private renderer: EditorRenderer | null = null
+  private pointerHandler: PointerHandler | null = null
+  /**
+   * Canvas width in CSS pixels: the container fit width when the
+   * host page gives one, else the natural v1 size. The editor has
+   * no zoom API in v2 (spec section 2.4), so this is the size.
+   */
+  private baseWidth = 0
+  private gesture: LocalGesture | null = null
 
   constructor(options: EditorOptions) {
     this.session = new FacadeSession('Editor', options)
     this.onChange = options.onChange
+    this.container = options.container
+    this.cursor = options.cursor
   }
 
   /**
@@ -51,7 +84,205 @@ export class Editor {
    */
   init(data: PuzzleJson, saveState?: PuzzleState): void {
     this.session.init(data, saveState, true)
+    this.detachInput()
+    this.gesture = null
+    this.attachRenderer()
     this.notifyChange()
+  }
+
+  /**
+   * Creates the Canvas editor renderer and sizes it: fit the
+   * container width when the host page gives one, otherwise the
+   * natural v1 cell size. Only the current grid is drawn — no
+   * fixed 125x50 pre-allocation as in v1. Skipped in DOM-free
+   * environments, where the stub renderer stays.
+   */
+  private attachRenderer(): void {
+    if (typeof document === 'undefined' || typeof this.container.appendChild !== 'function') {
+      return
+    }
+    const renderer = new EditorRenderer({
+      container: this.container,
+      model: this.session.requireModel(),
+      gridLength: this.session.gridLength,
+      // The facade owns sizing; the renderer's ResizeObserver only
+      // reports that the container changed.
+      onContainerResize: (): void => this.resizeRenderer(),
+    })
+    this.renderer = renderer
+    this.baseWidth = 0
+    this.session.setRenderer(renderer)
+    this.resizeRenderer()
+    this.refreshCursor()
+    this.attachInput(renderer)
+  }
+
+  /**
+   * Wires pointer input to the renderer's canvas, reusing the
+   * Phase 4 path: drag preview committing on release, pencil
+   * cursor, middle-button and `C` / `Shift+C` color cycling. The
+   * editor has no mark layer, so mark input is disabled.
+   */
+  private attachInput(renderer: EditorRenderer): void {
+    const canvas = renderer.getCanvas()
+    if (canvas === null) {
+      return
+    }
+    const handler = new PointerHandler({
+      geometry: (): PointerGridGeometry => {
+        const model = this.session.requireModel()
+        return {
+          originX: 0,
+          originY: 0,
+          cellSize: renderer.getState().cellSize,
+          columns: model.width,
+          rows: model.height,
+        }
+      },
+      selectedColor: (): CellIndex => this.session.selectedColor,
+      allowMark: false,
+      onCommand: (command): void => this.applyLocalCommand(command),
+      onBatchEnd: (): void => this.drawDirtyBands(),
+      onGestureEnd: (): void => this.finishLocalGesture(),
+      onGestureCancel: (): void => this.cancelLocalGesture(),
+      onHover: (cell): void => renderer.setHighlight(cell),
+      onCycleColor: (direction): void => this.cycleSelectedColor(direction),
+    })
+    this.pointerHandler = handler
+    handler.attach(canvas)
+  }
+
+  /** Detaches pointer input. */
+  private detachInput(): void {
+    this.pointerHandler?.detach()
+    this.pointerHandler = null
+  }
+
+  /** Cycles the selected paint color (`C` / `Shift+C` and middle button). */
+  private cycleSelectedColor(direction: 1 | -1): void {
+    const colors = this.session.requireModel().colors
+    if (colors.length <= 2) {
+      return
+    }
+    const paintable = colors.length - 1
+    const current = this.session.selectedColor - 1
+    const next = (current + direction + paintable) % paintable
+    this.session.selectedColor = toCellIndex(next + 1, colors.length)
+    this.session.markMode = false
+    this.refreshCursor()
+  }
+
+  /**
+   * Applies the board cursor for the selected color: the host's
+   * custom cursor when given, else the v1 pencil filled with the
+   * selected color.
+   */
+  private refreshCursor(): void {
+    if (this.renderer === null) {
+      return
+    }
+    const colors = this.session.requireModel().colors
+    const selected = colors[this.session.selectedColor] ?? '#000000'
+    this.renderer.setCursor(resolveBoardCursor(this.cursor, selected))
+  }
+
+  /**
+   * Applies one translated pointer command to the current drag
+   * preview (created on the first command of a drag). The model
+   * is not changed until release.
+   */
+  private applyLocalCommand(command: InputCommand): void {
+    this.gesture ??= new LocalGesture()
+    this.gesture.apply(command, this.session.requireModel())
+  }
+
+  /** Shows the current preview and redraws the bands it touched. */
+  private drawDirtyBands(): void {
+    const gesture = this.gesture
+    if (gesture === null) {
+      return
+    }
+    this.renderer?.setPreview(gesture.previewSquares())
+    const { rows, columns } = gesture.consumeDirty()
+    this.drawBands(rows, columns)
+  }
+
+  /** Redraws full row/column bands. */
+  private drawBands(rows: readonly number[], columns: readonly number[]): void {
+    const model = this.session.requireModel()
+    for (const j of rows) {
+      this.session.renderer.draw({ x: 0, y: j, width: model.width, height: 1 })
+    }
+    for (const i of columns) {
+      this.session.renderer.draw({ x: i, y: 0, width: 1, height: model.height })
+    }
+  }
+
+  /**
+   * Commits a released drag: the final preview lands on the model
+   * as one history entry, then the change notification.
+   */
+  private finishLocalGesture(): void {
+    const gesture = this.gesture
+    this.gesture = null
+    if (gesture === null) {
+      return
+    }
+    const bands = gesture.previewBands()
+    const moves = gesture.commit(this.session.requireModel(), this.session.selectedColor)
+    this.renderer?.setPreview([])
+    this.drawBands(bands.rows, bands.columns)
+    if (moves.length === 0) {
+      return
+    }
+    this.session.recordState()
+    this.notifyChange()
+  }
+
+  /** Discards a canceled drag preview; the model was never touched. */
+  private cancelLocalGesture(): void {
+    const gesture = this.gesture
+    this.gesture = null
+    if (gesture === null) {
+      return
+    }
+    const bands = gesture.previewBands()
+    this.renderer?.setPreview([])
+    this.drawBands(bands.rows, bands.columns)
+  }
+
+  /**
+   * Sizes the canvas to the base width (height by aspect) and
+   * redraws exactly once through `renderer.resize`. The base
+   * width is the container fit width when the host page gives
+   * one, else the natural v1 size.
+   */
+  private resizeRenderer(): void {
+    const renderer = this.renderer
+    if (renderer === null) {
+      return
+    }
+    const model = this.session.requireModel()
+    const containerWidth = this.container.clientWidth
+    if (containerWidth > 0) {
+      this.baseWidth = containerWidth
+    } else if (this.baseWidth === 0) {
+      this.baseWidth = model.width * BASE_CELL_SIZE
+    }
+    const width = this.baseWidth
+    const height = (width * model.height) / model.width
+    const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
+    const current = renderer.getState()
+    if (
+      Math.abs(current.cssWidth - width) < 0.01 &&
+      Math.abs(current.cssHeight - height) < 0.01 &&
+      current.dpr === dpr &&
+      current.columns === model.width &&
+      current.rows === model.height
+    ) {
+      return
+    }
+    renderer.resize(width, height, dpr)
   }
 
   /**
@@ -102,7 +333,15 @@ export class Editor {
       ),
     )
     this.session.gridLength = value
+    // Same canvas, new geometry: setGridLength redraws, it never
+    // recreates nodes or pre-allocates a maximum grid (Task 5.1).
+    this.renderer?.setModel(resized, value)
+    if (this.container.clientWidth <= 0) {
+      // Natural sizing follows the new grid size.
+      this.baseWidth = 0
+    }
     this.session.replaceModel(resized)
+    this.resizeRenderer()
     this.notifyChange()
   }
 
@@ -118,6 +357,7 @@ export class Editor {
     this.session.selectedColor = toCellIndex(list.length > 1 ? 1 : 0, list.length)
     this.session.markMode = false
     this.session.renderer.draw(null)
+    this.refreshCursor()
     this.notifyChange()
   }
 
@@ -145,9 +385,12 @@ export class Editor {
     this.notifyChange()
   }
 
-  /** Releases the renderer and the composed core. The instance cannot be reused. */
+  /** Releases input, the renderer and the composed core. The instance cannot be reused. */
   destroy(): void {
+    this.detachInput()
+    this.gesture = null
     this.session.destroy()
+    this.renderer = null
   }
 
   /** The palette color currently selected for painting. */

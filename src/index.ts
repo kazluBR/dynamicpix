@@ -2,7 +2,7 @@
 // public types (Phase 3, Task 3.4). Internal code never imports
 // from here; it imports directly from the source file.
 export { Editor } from './editor.js'
-export type { EditorOptions } from './editor.js'
+export type { EditorCursor, EditorOptions } from './editor.js'
 export { Nonogram } from './nonogram.js'
 export type { NonogramCursor, NonogramOptions } from './nonogram.js'
 export type {

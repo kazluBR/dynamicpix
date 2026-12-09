@@ -405,6 +405,39 @@ the editor is at 1.2.3.
   measured as a 125x50 nonogram (editor renderer is Phase 5).
   Phase 4 is complete; Phase 5 (editor Canvas renderer) is next.
 
+- Canvas editor renderer (Task 5.1): the editor draws on the
+  shared `CanvasRenderer` base (`src/render/editor-renderer.ts`),
+  only the current grid at its current size — the v1 editor
+  pre-allocated a fixed 125x50 SVG grid (12,500 squares plus
+  auxiliaries) whatever the board size; a 5x5 editor now draws 25
+  cells on one canvas and a 20x20 draws 400, with no
+  pre-allocation at any size and a single DOM node in the
+  container. Grid lines (thicker every `gridLength`), the hover
+  highlight, the painted square and the drag preview were
+  extracted from the nonogram renderer into base-class helpers
+  (`paintGridLines`, `paintHighlight`, `paintBoardCell`, shared
+  `PreviewSquare` type) so both boards share one drawing
+  implementation; the base also gained `setBoardSize` so
+  `setGridLength` moves the geometry in place on the same canvas
+  instead of recreating nodes. The `Editor` facade attaches the
+  renderer and the Phase 4 pointer path on `init` (drag preview
+  committing on release, pencil cursor, middle-button and
+  `C` / `Shift+C` color cycling, custom `cursor` option via the
+  shared `BoardCursor` type); the editor has no mark layer, so
+  `PointerHandler` gained an `allowMark` option and
+  right-button/long-press input is ignored, as in v1. Boundary
+  with Task 5.2: HTML palette buttons, size arrows and clear are
+  not in this task — color selection is middle-button/`C` for
+  now, and `setPalette`/`generateJson` keep their Task 3.4
+  behavior (the renderer and cursor refresh on `setPalette`).
+  Tests: 6 new unit tests (editor renderer layout/preview/
+  in-place resize, `allowMark` rejection; 265 unit tests
+  passing); E2E grows from 20 to 23 (`tests/e2e/editor.spec.ts`:
+  opening 5x5 and 20x20 with DOM node count 1,
+  `setGridLength` on the same canvas element, drag preview with
+  commit on release, middle-button color cycling, right button
+  not marking).
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:

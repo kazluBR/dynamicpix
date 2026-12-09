@@ -36,19 +36,12 @@ import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
 import { ColorPalette } from './render/color-palette.js'
 import { NonogramRenderer } from './render/nonogram-renderer.js'
-import { pencilCursor } from './render/pencil-cursor.js'
+import { resolveBoardCursor } from './render/pencil-cursor.js'
+import type { BoardCursor } from './render/pencil-cursor.js'
 import { ZoomControls, ZOOM_STEP } from './render/zoom-controls.js'
 
-/**
- * Custom board cursor (Task 4.5). A string is used as the complete
- * CSS `cursor` value (for example `'crosshair'` or
- * `'url("/cursor.png") 0 32, pointer'`). A function receives the
- * selected palette color as a CSS string and returns the complete
- * CSS `cursor` value; it runs on init and on every color change.
- * Without this option the board shows the v1 pencil cursor filled
- * with the selected color.
- */
-export type NonogramCursor = string | ((selectedColor: string) => string)
+/** Custom board cursor; see `BoardCursor` in `src/render/pencil-cursor.ts`. */
+export type NonogramCursor = BoardCursor
 
 export interface NonogramOptions {
   readonly container: HTMLElement
@@ -223,13 +216,7 @@ export class Nonogram {
       return
     }
     const selected = puzzle.colors[this.session.selectedColor] ?? '#000000'
-    const cursor =
-      this.cursor === undefined
-        ? pencilCursor(selected)
-        : typeof this.cursor === 'string'
-          ? this.cursor
-          : this.cursor(selected)
-    this.renderer.setCursor(cursor)
+    this.renderer.setCursor(resolveBoardCursor(this.cursor, selected))
   }
 
   /** Cycles the selected paint color (`C` / `Shift+C` and middle button). */

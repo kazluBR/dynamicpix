@@ -14,23 +14,16 @@
 // (Task 4.3); the facade forwards hover cells to `setHighlight`.
 
 import type { PuzzleModel } from '../core/model.js'
-import type { CellIndex, CellPosition, Clue, PuzzleJson } from '../core/types.js'
+import type { CellPosition, Clue, PuzzleJson } from '../core/types.js'
 import { CanvasRenderer } from './canvas-renderer.js'
+import type { PreviewSquare } from './canvas-renderer.js'
 import type { DirtyRegion } from './renderer.js'
 
-// v1 palette constants (src/legacy/nonogram.js).
-const LINE_COLOR = '#808080'
-const MARK_COLOR = '#808080'
-const RULE_COLOR = '#ff00ff'
+// v1 palette constant (src/legacy/nonogram.js).
 const NUMBER_DEFAULT_COLOR = '#ffffff'
 
 /** One transient drag-preview cell drawn over the model (Task 4.5). */
-export interface NonogramPreviewSquare {
-  readonly i: number
-  readonly j: number
-  readonly color: CellIndex
-  readonly marked: boolean
-}
+export type NonogramPreviewSquare = PreviewSquare
 
 /** Options accepted by {@link NonogramRenderer}. */
 export interface NonogramRendererOptions {
@@ -162,8 +155,8 @@ export class NonogramRenderer extends CanvasRenderer {
     ctx.fillStyle = background
     ctx.fillRect(x, y, width, height)
     this.paintClues(ctx, x, y, width, height)
-    this.paintGridLines(ctx, x, y, width, height)
-    this.paintHighlight(ctx)
+    this.paintGridLines(ctx, x, y, width, height, this.puzzle.settings.gridLength)
+    this.paintHighlight(ctx, this.highlight)
   }
 
   protected paintCell(
@@ -177,21 +170,15 @@ export class NonogramRenderer extends CanvasRenderer {
     const position: CellPosition = { i, j }
     const preview = this.preview.get(`${i},${j}`)
     const colorIndex = preview?.color ?? this.model.getCell(position)
-    // Background and painted square share the v1 5% inset, so grid
-    // and highlight lines on the cell border are never painted over.
-    ctx.fillStyle = this.model.colors[0] ?? '#ffffff'
-    ctx.fillRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9)
-    if (colorIndex !== 0) {
-      ctx.fillStyle = this.model.colors[colorIndex] ?? '#000000'
-      ctx.fillRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9)
-    }
-    if (preview?.marked ?? this.model.isMarked(position)) {
-      ctx.fillStyle = MARK_COLOR
-      ctx.font = `${size}px serif`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText('•', x + size / 2, y + size / 2)
-    }
+    this.paintBoardCell(
+      ctx,
+      x,
+      y,
+      size,
+      this.model.colors,
+      colorIndex,
+      preview?.marked ?? this.model.isMarked(position),
+    )
     if (
       preview === undefined &&
       this.showErrorsImmediately &&
@@ -348,72 +335,5 @@ export class NonogramRenderer extends CanvasRenderer {
       fontSize = fontSize * ((size * 0.95) / twoDigits)
     }
     this.clueFont = `${fontSize}px serif`
-  }
-
-  private paintGridLines(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-  ): void {
-    const size = this.cellSize
-    const gridLength = Math.max(1, this.puzzle.settings.gridLength)
-    const totalWidth = (this.offsetColumns + this.columns) * size
-    const totalHeight = (this.offsetRows + this.rows) * size
-    ctx.strokeStyle = LINE_COLOR
-    for (let i = 0; i <= this.columns; i++) {
-      const lineX = (this.offsetColumns + i) * size
-      if (lineX < x - 1 || lineX > x + width + 1) {
-        continue
-      }
-      ctx.lineWidth = i % gridLength === 0 ? 2 : 1
-      ctx.beginPath()
-      ctx.moveTo(lineX, 0)
-      ctx.lineTo(lineX, totalHeight)
-      ctx.stroke()
-    }
-    for (let j = 0; j <= this.rows; j++) {
-      const lineY = (this.offsetRows + j) * size
-      if (lineY < y - 1 || lineY > y + height + 1) {
-        continue
-      }
-      ctx.lineWidth = j % gridLength === 0 ? 2 : 1
-      ctx.beginPath()
-      ctx.moveTo(0, lineY)
-      ctx.lineTo(totalWidth, lineY)
-      ctx.stroke()
-    }
-  }
-
-  /** Magenta rule lines bounding the hovered row/column (v1). */
-  private paintHighlight(ctx: CanvasRenderingContext2D): void {
-    const cell = this.highlight
-    if (cell === null) {
-      return
-    }
-    const size = this.cellSize
-    const totalWidth = (this.offsetColumns + this.columns) * size
-    const totalHeight = (this.offsetRows + this.rows) * size
-    ctx.strokeStyle = RULE_COLOR
-    ctx.lineWidth = 2
-    for (const lineX of [
-      (this.offsetColumns + cell.i) * size,
-      (this.offsetColumns + cell.i + 1) * size,
-    ]) {
-      ctx.beginPath()
-      ctx.moveTo(lineX, 0)
-      ctx.lineTo(lineX, totalHeight)
-      ctx.stroke()
-    }
-    for (const lineY of [
-      (this.offsetRows + cell.j) * size,
-      (this.offsetRows + cell.j + 1) * size,
-    ]) {
-      ctx.beginPath()
-      ctx.moveTo(0, lineY)
-      ctx.lineTo(totalWidth, lineY)
-      ctx.stroke()
-    }
   }
 }
