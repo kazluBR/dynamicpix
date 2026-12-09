@@ -245,6 +245,11 @@ export abstract class CanvasRenderer implements Renderer {
     return { i, j }
   }
 
+  /** The canvas this renderer owns, or null after destroy(). */
+  getCanvas(): HTMLCanvasElement | null {
+    return this.canvas
+  }
+
   setCursor(cursor: string): void {
     if (this.destroyed || this.canvas === null) {
       return

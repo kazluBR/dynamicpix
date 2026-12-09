@@ -283,6 +283,37 @@ the editor is at 1.2.3.
   `tests/render/nonogram-renderer.test.ts` cover clue layout
   order, run colors, grid line widths, cell inset, marks, error
   crosses, validated-line fade, highlight and destroy.
+- Pointer Events input (Task 4.3): new `src/input/pointer-handler.ts`
+  with unified mouse/touch/pen handling on one canvas per instance —
+  pointer capture, drag painting with path interpolation (a fast drag
+  cannot skip cells), secondary-button and touch long-press marking
+  (500ms, timer canceled on up/cancel/leave/detach, mem-6.4),
+  listeners under one `AbortController` per attach (mem-6.3), and
+  commands batched per `requestAnimationFrame` so a drag redraws at
+  most once per frame. It reuses the pure `translatePointerInput`
+  from Task 3.3; hover reporting moved here from the renderer, which
+  no longer owns pointer listeners. The `Nonogram` facade attaches
+  the handler on `init` and detaches it on `destroy`; a local drag is
+  one transaction (`src/input/local-gesture.ts`) with the v1 toggle
+  semantics (painting the selected color erases, marking a marked
+  cell unmarks, marking paint clears it, painting a mark removes
+  it), one history entry per drag, dirty row/column band redraws,
+  `onMove`/`receiveMove` emission and `onFinish` at gesture end.
+  Frozen or already-solved boards ignore painting input, as in v1.
+  Color-switching decision: the middle button is not used; multi-
+  color puzzles get an HTML palette of real buttons
+  (`src/render/color-palette.ts`, the v1 palette as buttons) and the
+  `C` / `Shift+C` keys cycle the selected color while the canvas is
+  focused. Divergence recorded: a gesture that changes both layers
+  (painting over marks, marking over paint) emits one move per layer
+  (`PAINT` plus `MARK`/`UNMARK`, same preserved payload shape) so a
+  host relaying every move reproduces the exact board, which v1's
+  single combined move could not represent. Tests: 17 new unit tests
+  (handler lifecycle/batching/long-press cancellation, local gesture
+  toggles and move building); 248 unit tests passing in total. E2E
+  grows from 7 to 14 tests in real Chrome (mouse click/drag/right-
+  click, palette + `C` key, freeze, solve + `onFinish`, destroy
+  detach, touch tap/drag, long-press mark drag).
 
 ### Changed
 

@@ -10,21 +10,27 @@
 // points, generating JSON) live in `src/editor.ts`.
 //
 // Since Task 4.2 the facade attaches the real Canvas renderer
-// (`src/render/nonogram-renderer.ts`) on init, so the puzzle is
-// drawn for real; pointer painting input arrives in Task 4.3
-// (hover already moves the row/column highlight). In DOM-free
-// environments the recording stub stays, keeping the facade
-// usable and testable without a browser.
-// Locally originated moves will be reported through `emitMove`
+// (`src/render/nonogram-renderer.ts`) on init, and since Task 4.3
+// it also attaches the Pointer Events handler
+// (`src/input/pointer-handler.ts`) plus an HTML color palette for
+// multi-color puzzles, so the game is playable with mouse, touch
+// and pen. In DOM-free environments the recording stub stays,
+// keeping the facade usable and testable without a browser.
+// Locally originated moves are reported through `emitMove`
 // (the preserved `receiveMove` event plus `onMove`); moves applied
 // through `makeMove` / `undoMove` are never re-emitted, exactly as
 // in v1, so a host page can relay moves between two instances
 // without an echo loop.
 
 import { applyMove, revertMove } from './core/events.js'
-import type { Move, PuzzleJson, PuzzleState, ValidationReport } from './core/types.js'
+import { toCellIndex } from './core/parse.js'
+import type { CellIndex, Move, PuzzleJson, PuzzleState, ValidationReport } from './core/types.js'
 import { validateAll } from './core/validate.js'
 import { FacadeSession } from './facade-session.js'
+import { LocalGesture } from './input/local-gesture.js'
+import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
+import { PointerHandler } from './input/pointer-handler.js'
+import { ColorPalette } from './render/color-palette.js'
 import { NonogramRenderer } from './render/nonogram-renderer.js'
 
 export interface NonogramOptions {
@@ -53,6 +59,9 @@ export class Nonogram {
   private readonly container: HTMLElement
   private readonly showErrorsImmediately: boolean
   private renderer: NonogramRenderer | null = null
+  private pointerHandler: PointerHandler | null = null
+  private palette: ColorPalette | null = null
+  private gesture: LocalGesture | null = null
   private puzzle: PuzzleJson | null = null
   private wasValid = false
 
@@ -73,6 +82,8 @@ export class Nonogram {
   init(data: PuzzleJson, saveState?: PuzzleState): void {
     const puzzle = this.session.init(data, saveState, false)
     this.puzzle = puzzle
+    this.detachInput()
+    this.gesture = null
     this.attachRenderer(puzzle)
     this.wasValid = false
     this.notifyIfFinished()
@@ -97,6 +108,141 @@ export class Nonogram {
     this.renderer = renderer
     this.session.setRenderer(renderer)
     this.resizeRenderer()
+    this.attachInput(renderer, puzzle)
+  }
+
+  /**
+   * Wires pointer input and the color palette to the renderer's
+   * canvas. Color switching (Task 4.3 decision): an HTML palette of
+   * buttons for multi-color puzzles — the v1 palette, as real
+   * buttons — plus the `C` / `Shift+C` keys handled by
+   * `PointerHandler`. The middle button is never used.
+   */
+  private attachInput(renderer: NonogramRenderer, puzzle: PuzzleJson): void {
+    const canvas = renderer.getCanvas()
+    if (canvas === null) {
+      return
+    }
+    const handler = new PointerHandler({
+      geometry: (): PointerGridGeometry => {
+        const cellSize = renderer.getState().cellSize
+        return {
+          originX: puzzle.settings.horizontalNumbersLength * cellSize,
+          originY: puzzle.settings.verticalNumbersLength * cellSize,
+          cellSize,
+          columns: puzzle.settings.width,
+          rows: puzzle.settings.height,
+        }
+      },
+      selectedColor: (): CellIndex => this.session.selectedColor,
+      isEnabled: (): boolean => !this.session.requireModel().isFrozen && !this.wasValid,
+      onCommand: (command): void => this.applyLocalCommand(command),
+      onBatchEnd: (): void => this.drawDirtyBands(),
+      onGestureEnd: (): void => this.finishLocalGesture(),
+      onHover: (cell): void => renderer.setHighlight(cell),
+      onCycleColor: (direction): void => this.cycleSelectedColor(direction),
+    })
+    this.pointerHandler = handler
+    handler.attach(canvas)
+    this.palette = ColorPalette.create(this.container, canvas, puzzle.colors, (index): void =>
+      this.selectColor(index),
+    )
+    this.palette?.refresh(this.session.selectedColor)
+  }
+
+  /** Detaches pointer input and removes the palette, if present. */
+  private detachInput(): void {
+    this.pointerHandler?.detach()
+    this.pointerHandler = null
+    this.palette?.destroy()
+    this.palette = null
+  }
+
+  /** Selects a palette color by index (1 is the first paintable color). */
+  private selectColor(index: number): void {
+    const puzzle = this.puzzle
+    if (puzzle === null || index < 1 || index >= puzzle.colors.length) {
+      return
+    }
+    this.session.selectedColor = toCellIndex(index, puzzle.colors.length)
+    this.session.markMode = false
+    this.palette?.refresh(this.session.selectedColor)
+  }
+
+  /** Cycles the selected paint color (`C` / `Shift+C`, Task 4.3). */
+  private cycleSelectedColor(direction: 1 | -1): void {
+    const puzzle = this.puzzle
+    if (puzzle === null || puzzle.colors.length <= 2) {
+      return
+    }
+    const paintable = puzzle.colors.length - 1
+    const current = this.session.selectedColor - 1
+    const next = (current + direction + paintable) % paintable
+    this.selectColor(next + 1)
+  }
+
+  /**
+   * Applies one translated pointer command inside the current local
+   * gesture (created on the first command of a drag). Frozen or
+   * already-solved boards ignore painting input, as in v1.
+   */
+  private applyLocalCommand(command: InputCommand): void {
+    const model = this.session.requireModel()
+    if (model.isFrozen || this.wasValid) {
+      return
+    }
+    this.gesture ??= new LocalGesture()
+    this.gesture.apply(command, model)
+  }
+
+  /** Redraws the row/column bands touched since the last batch. */
+  private drawDirtyBands(): void {
+    const puzzle = this.puzzle
+    const gesture = this.gesture
+    if (puzzle === null || gesture === null) {
+      return
+    }
+    const { rows, columns } = gesture.consumeDirty()
+    const offsetColumns = puzzle.settings.horizontalNumbersLength
+    const offsetRows = puzzle.settings.verticalNumbersLength
+    for (const j of rows) {
+      this.session.renderer.draw({
+        x: -offsetColumns,
+        y: j,
+        width: offsetColumns + puzzle.settings.width,
+        height: 1,
+      })
+    }
+    for (const i of columns) {
+      this.session.renderer.draw({
+        x: i,
+        y: -offsetRows,
+        width: 1,
+        height: offsetRows + puzzle.settings.height,
+      })
+    }
+  }
+
+  /**
+   * Ends a local drag: one history entry for the whole gesture, the
+   * move emission and the finish check. A gesture that changed both
+   * layers emits one move per layer (see `LocalGesture.moves`).
+   */
+  private finishLocalGesture(): void {
+    const gesture = this.gesture
+    this.gesture = null
+    if (gesture === null) {
+      return
+    }
+    const moves = gesture.moves(this.session.selectedColor)
+    if (moves.length === 0) {
+      return
+    }
+    this.session.recordState()
+    for (const move of moves) {
+      this.emitMove(move)
+    }
+    this.notifyIfFinished()
   }
 
   private resizeRenderer(): void {
@@ -242,15 +388,22 @@ export class Nonogram {
     }
   }
 
-  /** Releases the renderer and the composed core. The instance cannot be reused. */
+  /**
+   * Releases pointer input, the palette, the renderer and the
+   * composed core. The instance cannot be reused.
+   */
   destroy(): void {
+    this.detachInput()
+    this.gesture = null
     this.session.destroy()
+    this.renderer = null
+    this.puzzle = null
   }
 
   /**
    * Reports a locally originated move: `onMove` callback plus the
    * `receiveMove` CustomEvent on the container, same payload.
-   * Called by the Phase 4 input wiring when a local drag ends,
+   * Called by the pointer input wiring when a local drag ends,
    * exactly where v1 dispatched the event.
    */
   protected emitMove(move: Move): void {
