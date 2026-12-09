@@ -546,6 +546,29 @@ the editor is at 1.2.3.
   (5x5, step 3, increase-both to 8x8, `setGridLength(10)`,
   increase-both to 13x13, JSON `gridLength` still 3).
 
+- Calculated values (Task 5.3, additional commit): v1 parity
+  recovered after the author's local testing — the feature was
+  missing from the plan/spec parity inventory. Both boards again
+  show the two numbers that follow the pointer: the horizontal
+  run length of the hovered cell's color right of its row and
+  the vertical run length below its column, bold serif sized to
+  the cell, in the cell's color (gray over an empty cell, whose
+  empty run is counted), growing with the drag preview and
+  clearing when the pointer leaves the board. The counting is
+  shared core logic (`src/core/calculated.ts`,
+  `computeCalculatedValues` with a preview overlay), drawn by
+  both renderers from the shared `CanvasRenderer` base; the
+  canvas gained a one-cell trailing margin on the right and
+  bottom to hold the numbers, so the editor canvas is now
+  `(width + 1) x (height + 1)` cells at the natural 20px and
+  the nonogram fit includes the margin. No public API or JSON
+  format change. Tests: unit tests grow from 270 to 281 (core
+  counting at edges, empty runs, interrupting colors, marks
+  ignored, paint/erase preview overlay; both renderers drawing
+  the numbers in the margin); E2E grows from 32 to 34 (editor
+  and nonogram: margin blank without pointer, numbers present
+  during the drag preview and on hover, cleared on leave).
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:

@@ -16,6 +16,7 @@
 // Editor-specific controls (HTML palette, size arrows, clear) are
 // Task 5.2; this renderer only draws the board.
 
+import type { CalculatedValues } from '../core/calculated.js'
 import type { PuzzleModel } from '../core/model.js'
 import type { CellPosition } from '../core/types.js'
 import { CanvasRenderer } from './canvas-renderer.js'
@@ -61,6 +62,9 @@ export class EditorRenderer extends CanvasRenderer {
         : {}),
       columns: options.model.width,
       rows: options.model.height,
+      // One trailing cell each way for the calculated values.
+      trailingColumns: 1,
+      trailingRows: 1,
       ...(options.debug !== undefined ? { debug: options.debug } : {}),
     })
     this.model = options.model
@@ -94,6 +98,15 @@ export class EditorRenderer extends CanvasRenderer {
   /** The cell under the pointer, or null. Exposed for tests/debug. */
   getHighlight(): CellPosition | null {
     return this.highlight
+  }
+
+  /**
+   * The calculated values currently drawn under the pointer, or
+   * null when the pointer is off the board. Exposed for
+   * tests/debug; the counting lives in the shared core.
+   */
+  getCalculatedValues(): CalculatedValues | null {
+    return this.currentCalculatedValues(this.model, this.highlight, this.preview)
   }
 
   /**
@@ -136,6 +149,7 @@ export class EditorRenderer extends CanvasRenderer {
     ctx.fillRect(x, y, width, height)
     this.paintGridLines(ctx, x, y, width, height, this.gridStep)
     this.paintHighlight(ctx, this.highlight)
+    this.paintCalculatedValues(ctx, this.model, this.highlight, this.preview)
   }
 
   protected paintCell(
@@ -161,7 +175,7 @@ export class EditorRenderer extends CanvasRenderer {
 
   /** Repaints the full row and column bands through a cell. */
   private drawBands(cell: CellPosition): void {
-    this.draw({ x: 0, y: cell.j, width: this.columns, height: 1 })
-    this.draw({ x: cell.i, y: 0, width: 1, height: this.rows })
+    this.draw({ x: 0, y: cell.j, width: this.columns + this.trailingColumns, height: 1 })
+    this.draw({ x: cell.i, y: 0, width: 1, height: this.rows + this.trailingRows })
   }
 }

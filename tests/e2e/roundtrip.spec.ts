@@ -101,7 +101,7 @@ async function playSolution(page: Page, puzzle: PuzzleJson): Promise<void> {
     if (box === null) {
       throw new Error('board canvas bounding box missing')
     }
-    const cell = box.width / (puzzle.settings.horizontalNumbersLength + puzzle.settings.width)
+    const cell = box.width / (puzzle.settings.horizontalNumbersLength + puzzle.settings.width + 1)
     return {
       x: box.x + puzzle.settings.horizontalNumbersLength * cell,
       y: box.y + puzzle.settings.verticalNumbersLength * cell,

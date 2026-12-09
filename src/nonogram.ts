@@ -158,6 +158,8 @@ export class Nonogram {
           cellSize,
           columns: puzzle.settings.width,
           rows: puzzle.settings.height,
+          trailingColumns: 1,
+          trailingRows: 1,
         }
       },
       selectedColor: (): CellIndex => this.session.selectedColor,
@@ -269,7 +271,7 @@ export class Nonogram {
       this.session.renderer.draw({
         x: -offsetColumns,
         y: j,
-        width: offsetColumns + puzzle.settings.width,
+        width: offsetColumns + puzzle.settings.width + 1,
         height: 1,
       })
     }
@@ -278,7 +280,7 @@ export class Nonogram {
         x: i,
         y: -offsetRows,
         width: 1,
-        height: offsetRows + puzzle.settings.height,
+        height: offsetRows + puzzle.settings.height + 1,
       })
     }
   }
@@ -342,8 +344,9 @@ export class Nonogram {
     if (renderer === null || puzzle === null) {
       return
     }
-    const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width
-    const totalRows = puzzle.settings.verticalNumbersLength + puzzle.settings.height
+    // +1 each way: the trailing margin holding the calculated values.
+    const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width + 1
+    const totalRows = puzzle.settings.verticalNumbersLength + puzzle.settings.height + 1
     const containerWidth = this.container.clientWidth
     if (containerWidth > 0) {
       // A shrink-wrapping container reports the zoomed canvas width
@@ -395,7 +398,7 @@ export class Nonogram {
       this.session.renderer.draw({
         x: -offsetColumns,
         y: j,
-        width: offsetColumns + puzzle.settings.width,
+        width: offsetColumns + puzzle.settings.width + 1,
         height: 1,
       })
     }
@@ -404,7 +407,7 @@ export class Nonogram {
         x: i,
         y: -offsetRows,
         width: 1,
-        height: offsetRows + puzzle.settings.height,
+        height: offsetRows + puzzle.settings.height + 1,
       })
     }
   }

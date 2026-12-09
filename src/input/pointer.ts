@@ -95,6 +95,14 @@ export interface PointerGridGeometry {
   readonly cellSize: number
   readonly columns: number
   readonly rows: number
+  /**
+   * Margin cells right of / below the board on the same surface
+   * (the calculated-values margin, Task 5.3). They are part of
+   * the surface size used to undo CSS scaling, but never map to
+   * a board cell. Default 0.
+   */
+  readonly trailingColumns?: number
+  readonly trailingRows?: number
 }
 
 /** Everything besides the snapshot that translation depends on. */
@@ -135,10 +143,7 @@ function assertValidGeometry(geometry: PointerGridGeometry): void {
   }
 }
 
-function cellAt(
-  input: PointerInputSnapshot,
-  geometry: PointerGridGeometry,
-): CellPosition | null {
+function cellAt(input: PointerInputSnapshot, geometry: PointerGridGeometry): CellPosition | null {
   if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) {
     return null
   }

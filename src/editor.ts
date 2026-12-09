@@ -203,6 +203,8 @@ export class Editor {
           cellSize: renderer.getState().cellSize,
           columns: model.width,
           rows: model.height,
+          trailingColumns: 1,
+          trailingRows: 1,
         }
       },
       selectedColor: (): CellIndex => this.session.selectedColor,
@@ -282,10 +284,10 @@ export class Editor {
   private drawBands(rows: readonly number[], columns: readonly number[]): void {
     const model = this.session.requireModel()
     for (const j of rows) {
-      this.session.renderer.draw({ x: 0, y: j, width: model.width, height: 1 })
+      this.session.renderer.draw({ x: 0, y: j, width: model.width + 1, height: 1 })
     }
     for (const i of columns) {
-      this.session.renderer.draw({ x: i, y: 0, width: 1, height: model.height })
+      this.session.renderer.draw({ x: i, y: 0, width: 1, height: model.height + 1 })
     }
   }
 
@@ -336,8 +338,10 @@ export class Editor {
       return
     }
     const model = this.session.requireModel()
-    const width = model.width * BASE_CELL_SIZE
-    const height = model.height * BASE_CELL_SIZE
+    // +1 cell each way: the trailing margin holding the
+    // calculated values, at the same natural cell size.
+    const width = (model.width + 1) * BASE_CELL_SIZE
+    const height = (model.height + 1) * BASE_CELL_SIZE
     const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
     const current = renderer.getState()
     if (

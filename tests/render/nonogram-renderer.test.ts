@@ -185,8 +185,9 @@ function setup(showErrorsImmediately = false): {
     puzzle: data,
     showErrorsImmediately,
   })
-  // Total surface: (2 + 3) x (1 + 2) cells at 20px.
-  renderer.resize(100, 60, 1)
+  // Total surface: (2 clues + 3 board + 1 margin) x
+  // (1 clue + 2 board + 1 margin) cells at 20px.
+  renderer.resize(120, 80, 1)
   return { canvas, renderer, model }
 }
 
@@ -269,6 +270,54 @@ describe('NonogramRenderer layout', () => {
       .callsOf('fillRect')
       .find((call) => call.args[0] === 20 && call.args[1] === 20 && call.args[2] === 20)
     expect(clueSquare?.fillStyle).toBe('#ffffff')
+  })
+
+  it('draws calculated values right of the row and below the column', () => {
+    const { canvas, renderer, model } = setup()
+    model.paint({ i: 0, j: 0 }, toCellIndex(1, 2))
+    model.paint({ i: 1, j: 0 }, toCellIndex(1, 2))
+    model.paint({ i: 1, j: 1 }, toCellIndex(1, 2))
+    canvas.context.calls.length = 0
+    renderer.setHighlight({ i: 1, j: 0 })
+    expect(renderer.getCalculatedValues()).toEqual({
+      horizontal: 2,
+      vertical: 2,
+      color: toCellIndex(1, 2),
+    })
+    const texts = canvas.context.texts()
+    // Horizontal value in the margin right of the board:
+    // x = (2 clues + 3 board + 0.5) * 20 = 110, row 0 center y = 30.
+    const horizontal = texts.find((call) => call.args[1] === 110 && call.args[2] === 30)
+    expect(horizontal?.args[0]).toBe('2')
+    expect(horizontal?.fillStyle).toBe('#000000')
+    expect(horizontal?.font).toBe('bold 20px serif')
+    // Vertical value below the board: column 1 center x = 70,
+    // y = (1 clue + 2 board + 0.5) * 20 = 70.
+    const vertical = texts.find((call) => call.args[1] === 70 && call.args[2] === 70)
+    expect(vertical?.args[0]).toBe('2')
+    // Leaving the board clears the values.
+    renderer.setHighlight(null)
+    expect(renderer.getCalculatedValues()).toBeNull()
+  })
+
+  it('calculated values follow the drag preview and turn gray on empty cells', () => {
+    const { canvas, renderer } = setup()
+    renderer.setPreview([
+      { i: 0, j: 1, color: toCellIndex(1, 2), marked: false },
+      { i: 1, j: 1, color: toCellIndex(1, 2), marked: false },
+      { i: 2, j: 1, color: toCellIndex(1, 2), marked: false },
+    ])
+    renderer.setHighlight({ i: 2, j: 1 })
+    expect(renderer.getCalculatedValues()?.horizontal).toBe(3)
+    renderer.setPreview([])
+    canvas.context.calls.length = 0
+    renderer.setHighlight({ i: 2, j: 0 })
+    // Empty cell: gray numbers counting the empty run.
+    const horizontal = canvas.context
+      .texts()
+      .find((call) => call.args[1] === 110 && call.args[2] === 30)
+    expect(horizontal?.args[0]).toBe('3')
+    expect(horizontal?.fillStyle).toBe('#808080')
   })
 
   it('highlight draws magenta rule lines and clears on null', () => {

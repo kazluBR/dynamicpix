@@ -49,10 +49,11 @@ test.describe('editor Canvas renderer', () => {
       // thousands.
       expect(nodes).toBe(12)
       // Natural v1 cell size (20 CSS px): the board is as large as
-      // the grid, it does not fit the 640px container.
+      // the grid plus the one-cell calculated-values margin; it
+      // does not fit the 640px container.
       const canvasSize = await page.evaluate(() => window.harness.editorCanvasSize())
-      expect(canvasSize.cssWidth).toBe(size * 20)
-      expect(canvasSize.cssHeight).toBe(size * 20)
+      expect(canvasSize.cssWidth).toBe((size + 1) * 20)
+      expect(canvasSize.cssHeight).toBe((size + 1) * 20)
       expect(await page.evaluate(() => window.harness.editorCellPixel(0, 0))).toEqual(WHITE)
       const screenshot = await page.locator('#editor').screenshot()
       await info.attach(`editor-${size}x${size}.png`, {
@@ -158,9 +159,7 @@ test.describe('editor Canvas renderer', () => {
     ])
   })
 
-  test('size arrows step width and height by the grid step within v1 bounds', async ({
-    page,
-  }) => {
+  test('size arrows step width and height by the grid step within v1 bounds', async ({ page }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.createEditor(5))
     const cell = await editorCellPoint(page, 0, 0)
@@ -276,14 +275,15 @@ test.describe('editor Canvas renderer', () => {
     expect(increaseBoth.y).toBeGreaterThan(decreaseBoth.y)
 
     // Resizing visibly grows the canvas at the natural cell size:
-    // 5x5 at 20px cells is 100px, one both-step makes it 200px.
+    // 5x5 plus the margin at 20px cells is 120px, one both-step
+    // (to 10x10) makes it 220px.
     const before = await page.evaluate(() => window.harness.editorCanvasSize())
-    expect(before.cssWidth).toBe(100)
-    expect(before.cssHeight).toBe(100)
+    expect(before.cssWidth).toBe(120)
+    expect(before.cssHeight).toBe(120)
     await controls.getByLabel('Increase width and height').click()
     const after = await page.evaluate(() => window.harness.editorCanvasSize())
-    expect(after.cssWidth).toBe(200)
-    expect(after.cssHeight).toBe(200)
+    expect(after.cssWidth).toBe(220)
+    expect(after.cssHeight).toBe(220)
     const state = await page.evaluate(() => window.harness.editorState())
     expect(state.width).toBe(10)
     expect(state.height).toBe(10)
@@ -301,6 +301,45 @@ test.describe('editor Canvas renderer', () => {
     expect(await page.evaluate(() => window.harness.editorChanges())).toBe(changes + 1)
     await page.evaluate(() => window.harness.editorUndo())
     expect(await page.evaluate(() => window.harness.editorCellPixel(2, 2))).toEqual(BLACK)
+  })
+
+  test('calculated values follow the pointer, the preview, and clear on leave', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.createEditor(5))
+    await page.locator('#editor canvas').scrollIntoViewIfNeeded()
+    // No pointer on the board: the margin is blank.
+    expect(await page.evaluate(() => window.harness.editorMarginPixels())).toEqual({
+      right: 0,
+      bottom: 0,
+    })
+    // Drag a 3-cell segment: during the preview both calculated
+    // numbers are already drawn in the margin.
+    const start = await editorCellPoint(page, 0, 0)
+    const end = await editorCellPoint(page, 2, 0)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 5 })
+    await page.waitForTimeout(50)
+    const during = await page.evaluate(() => window.harness.editorMarginPixels())
+    expect(during.right).toBeGreaterThan(0)
+    expect(during.bottom).toBeGreaterThan(0)
+    await page.mouse.up()
+    // Hovering the committed run keeps the numbers; leaving the
+    // board clears them.
+    const hover = await editorCellPoint(page, 1, 0)
+    await page.mouse.move(hover.x, hover.y)
+    await page.waitForTimeout(50)
+    const hovering = await page.evaluate(() => window.harness.editorMarginPixels())
+    expect(hovering.right).toBeGreaterThan(0)
+    expect(hovering.bottom).toBeGreaterThan(0)
+    await page.mouse.move(5, 5)
+    await page.waitForTimeout(50)
+    expect(await page.evaluate(() => window.harness.editorMarginPixels())).toEqual({
+      right: 0,
+      bottom: 0,
+    })
   })
 
   test('generateJson structure at 5x5 and 20x20 loads into the nonogram', async ({ page }) => {
