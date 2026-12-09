@@ -77,15 +77,17 @@ export abstract class CanvasRenderer implements Renderer {
   private ctx: CanvasRenderingContext2D | null
   private readonly container: HTMLElement | null
   private observer: ResizeObserver | null = null
-  private readonly columns: number
-  private readonly rows: number
-  private readonly offsetColumns: number
-  private readonly offsetRows: number
+  // Geometry is protected (not private) so subclasses can lay out
+  // clue areas and grid lines without duplicating the math (Task 4.2).
+  protected readonly columns: number
+  protected readonly rows: number
+  protected readonly offsetColumns: number
+  protected readonly offsetRows: number
   private readonly debug: boolean
-  private cssWidth = 0
-  private cssHeight = 0
-  private dpr = 1
-  private cellSize = 0
+  protected cssWidth = 0
+  protected cssHeight = 0
+  protected dpr = 1
+  protected cellSize = 0
   private destroyed = false
   // Single preallocated region reused for full redraws instead of
   // allocating a DirtyRegion per frame (runtime-7.1).
@@ -98,7 +100,12 @@ export abstract class CanvasRenderer implements Renderer {
     this.offsetRows = options.offsetRows ?? 0
     this.debug = options.debug ?? false
     this.container = options.container ?? null
-    this.fullRegion = { x: 0, y: 0, width: options.columns, height: options.rows }
+    this.fullRegion = {
+      x: -this.offsetColumns,
+      y: -this.offsetRows,
+      width: options.columns + this.offsetColumns,
+      height: options.rows + this.offsetRows,
+    }
 
     const canvas = options.canvas ?? document.createElement('canvas')
     this.canvas = canvas
@@ -111,9 +118,7 @@ export abstract class CanvasRenderer implements Renderer {
         const entry = entries[0]
         if (entry !== undefined) {
           const ratio =
-            typeof devicePixelRatio === 'number' && devicePixelRatio > 0
-              ? devicePixelRatio
-              : 1
+            typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
           this.resize(entry.contentRect.width, entry.contentRect.height, ratio)
         }
       })
@@ -132,7 +137,7 @@ export abstract class CanvasRenderer implements Renderer {
     j: number,
     x: number,
     y: number,
-    size: number
+    size: number,
   ): void
 
   /**
@@ -146,7 +151,7 @@ export abstract class CanvasRenderer implements Renderer {
     _x: number,
     _y: number,
     _width: number,
-    _height: number
+    _height: number,
   ): void {
     // Intentionally empty in the base class.
     void _ctx
@@ -162,9 +167,11 @@ export abstract class CanvasRenderer implements Renderer {
       return
     }
     const region = dirty ?? this.fullRegion
-    // Clamp the cell region to the board, converting to pixels once.
-    const startI = Math.max(0, region.x)
-    const startJ = Math.max(0, region.y)
+    // Clamp the cell region to the board plus its clue offsets (a
+    // dirty region may reach into the clue area, e.g. to repaint a
+    // clue line after a move), converting to pixels once.
+    const startI = Math.max(-this.offsetColumns, region.x)
+    const startJ = Math.max(-this.offsetRows, region.y)
     const endI = Math.min(this.columns, region.x + region.width)
     const endJ = Math.min(this.rows, region.y + region.height)
     if (endI <= startI || endJ <= startJ) {
@@ -175,26 +182,22 @@ export abstract class CanvasRenderer implements Renderer {
     const offsetX = this.offsetColumns * cellSize
     const offsetY = this.offsetRows * cellSize
     const debug = this.debug
+    const rectX = offsetX + startI * cellSize
+    const rectY = offsetY + startJ * cellSize
+    const rectWidth = (endI - startI) * cellSize
+    const rectHeight = (endJ - startJ) * cellSize
 
     ctx.save()
     ctx.beginPath()
-    ctx.rect(
-      offsetX + startI * cellSize,
-      offsetY + startJ * cellSize,
-      (endI - startI) * cellSize,
-      (endJ - startJ) * cellSize
-    )
+    ctx.rect(rectX, rectY, rectWidth, rectHeight)
     ctx.clip()
-    this.paintBackdrop(
-      ctx,
-      offsetX + startI * cellSize,
-      offsetY + startJ * cellSize,
-      (endI - startI) * cellSize,
-      (endJ - startJ) * cellSize
-    )
-    for (let j = startJ; j < endJ; j++) {
+    this.paintBackdrop(ctx, rectX, rectY, rectWidth, rectHeight)
+    // Board cells only: clue-area coordinates never reach paintCell.
+    const cellStartI = Math.max(0, startI)
+    const cellStartJ = Math.max(0, startJ)
+    for (let j = cellStartJ; j < endJ; j++) {
       const y = offsetY + j * cellSize
-      for (let i = startI; i < endI; i++) {
+      for (let i = cellStartI; i < endI; i++) {
         const x = offsetX + i * cellSize
         this.paintCell(ctx, i, j, x, y, cellSize)
         if (debug) {
@@ -226,9 +229,7 @@ export abstract class CanvasRenderer implements Renderer {
     const totalColumns = this.columns + this.offsetColumns
     const totalRows = this.rows + this.offsetRows
     this.cellSize =
-      totalColumns > 0 && totalRows > 0
-        ? Math.min(width / totalColumns, height / totalRows)
-        : 0
+      totalColumns > 0 && totalRows > 0 ? Math.min(width / totalColumns, height / totalRows) : 0
     this.draw(null)
   }
 
@@ -260,7 +261,7 @@ export abstract class CanvasRenderer implements Renderer {
       cssHeight: this.cssHeight,
       dpr: this.dpr,
       cellSize: this.cellSize,
-      destroyed: this.destroyed
+      destroyed: this.destroyed,
     }
   }
 
