@@ -89,7 +89,7 @@ describe('browser benchmark CLI (canvas driver)', () => {
 
 describe('browser driver names (canvas)', () => {
   it('lists v1 and canvas', () => {
-    expect(listBrowserDriverNames()).toEqual(['v1', 'canvas'])
+    expect(listBrowserDriverNames()).toEqual(['v1', 'canvas', 'canvas-v2'])
     expect(isBrowserDriverName('canvas')).toBe(true)
     expect(isBrowserDriverName('v1')).toBe(true)
   })

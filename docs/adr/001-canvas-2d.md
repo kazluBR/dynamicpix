@@ -187,6 +187,93 @@ Consequences of accepting:
   same version (Phase 6); Canvas without ARIA is a regression and
   cannot ship.
 
+## Phase 4 gate measured (Task 4.6)
+
+The Phase 2 benchmark was repeated against the final renderer —
+the real `Nonogram` facade with the Canvas renderer (Tasks
+4.1-4.2), Pointer Events wiring (Task 4.3), zoom (Task 4.4) and
+the v1 interaction parity of Task 4.5 (drag preview, pencil
+cursor, middle-button cycle), clues, validation, history and
+HTML controls included — with `npm run bench:v2` (`canvas-v2`
+driver, `bench/canvas-v2.ts`): same scenarios, same metric
+definitions and timing constants, same Google Chrome for Testing
+158.0.8127.107, on 2026-12-09. Full results in
+`bench/results/canvas-v2.json`; the driver mapping and its
+documented differences are in `bench/README.md`. Three full runs
+gave the same picture (mount 3.2-13.2 ms at 20x20-50x50, move
+0.28-0.73 ms, drag 258-636 fps); the table records the last run.
+As in Phase 2, compare orders of magnitude, not single digits;
+`domNodes` and `undoMemoryBytes` are exact.
+
+An earlier gate run (closed PR #64, before Task 4.5) measured the
+drag loop through synchronous `makeMove` paints. The gate was
+renumbered after the parity task so the recorded numbers measure
+the final path: the drag metric now dispatches real Pointer
+Events — one gesture per frame, preview segment across 4 cells,
+commit on release. The preview path is visibly more expensive
+than the `makeMove` loop (drag 636/394/264 fps here against
+729/639/302 fps in the closed run, same scenarios), which is the
+honest cost of preview redraw plus commit per gesture; it stays
+far above the v1.
+
+| Scenario            | mount v1 | mount final | move v1 | move final | drag v1 | drag final | zoom v1 | zoom final | DOM v1 | DOM final | undo serialized v1 | undo final |
+| ------------------- | -------: | ----------: | ------: | ---------: | ------: | ---------: | ------: | ---------: | -----: | --------: | -----------------: | ---------: |
+| 20 (20x20)          |     25.4 |         4.6 |    1.84 |       0.28 |     196 |        636 |     5.9 |        6.8 |  2,327 |         9 |            12.9 MB |      80 KB |
+| 30 (30x30)          |     34.7 |         4.9 |    3.74 |       0.39 |      90 |        394 |    12.6 |        7.8 |  5,111 |         9 |            29.2 MB |     180 KB |
+| 50 (50x50)          |     93.0 |        13.2 |   14.58 |       0.73 |      21 |        264 |    45.2 |       10.4 | 14,135 |         9 |            81.1 MB |     500 KB |
+| editor-max (125x50) |    111.8 |        23.7 |   10.52 |       1.29 |      26 |        183 |    31.4 |       19.1 | 12,695 |         9 |            58.6 MB |    1.25 MB |
+
+Times in ms; drag in fps of gesture throughput (synchronous
+pointer gestures, no vsync, measured the same way on both sides
+— see the Phase 2 notes). The `zoom` column is one real zoom
+step (one cell-size step, full redraw). `editor-max` is a
+125x50 nonogram in v2 (the editor renderer is Phase 5); the v1
+measured its editor class.
+
+What the gate numbers show:
+
+- **The acceptance criterion is met.** Playing 30x30 and 50x50 is
+  fluid and better than the v1 in every metric: drag throughput
+  394 and 264 fps against the v1's 90 and 21 (the v1 fell below
+  the 60 fps bar at 30x30; the final renderer stays more than 4x
+  above it even at 50x50, preview included), move about 10x and
+  20x faster, mount about 7x faster, zoom step faster, 9 DOM
+  nodes instead of thousands, undo snapshots instead of tens of
+  MB of serialized SVG. Painting by mouse and touch and the
+  preserved `getState`/`loadState`/`check`/`receiveMove`
+  contract are covered by the Phase 4 E2E suite (20 tests,
+  green).
+- **The final renderer is slower than the disposable prototype,
+  as expected, and the gap is the feature set.** The prototype
+  (mount 0.4-2.2 ms, move ~0.001-0.003 ms, drag
+  78,000-263,000 fps) drew a bare grid with no clues, validation,
+  history or controls. A final-renderer move goes through the
+  public `makeMove`: model update, history snapshot (a full state
+  copy), row/column band redraw including clue squares and their
+  text, and the finish check; a drag gesture adds event
+  translation, the preview segment and its redraw, and the commit
+  on release. That is the honest cost of playing the real game,
+  and it still beats the v1 — which paid whole-grid validation
+  plus whole-SVG serialization — at every size.
+- **One number is worse than the v1, recorded honestly: the
+  20x20 zoom step** (6.8 ms vs 5.9 ms). A zoom step is a full
+  redraw, and the final redraw paints every clue square with its
+  number as canvas text — hundreds of `fillText` calls the
+  prototype never made and the v1 paid as SVG attribute writes.
+  At 30x30 and beyond the v1's O(nodes) rebuild overtakes that
+  cost and the final renderer wins (7.8 vs 12.6 ms; 10.4 vs
+  45.2 ms), so the gate criterion — 30x30 and 50x50 — is not
+  affected. The known fix, if zoom ever feels slow on small
+  boards, is caching the clue layer on an offscreen canvas and
+  blitting it per redraw; it is deliberately not done in the gate
+  task, which measures rather than optimizes.
+- **DOM nodes: 9 at every size** — one canvas plus the palette
+  and zoom buttons, bounded by the controls, never by the grid.
+
+Conclusion: Phase 4 closes with the decision confirmed on the
+real renderer, not only on the prototype. Proceed to Phase 5
+(editor renderer on the same base).
+
 ## Conditions (non-negotiable)
 
 1. **Benchmark before rewriting** (Phase 2): done in Tasks 2.2–2.4
