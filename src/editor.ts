@@ -18,7 +18,10 @@
 // input is ignored, as in v1. Since Task 5.2 the facade also
 // attaches the editor controls: HTML palette buttons (reusing the
 // Phase 4 palette, always shown as in v1), the v1 size arrows as
-// buttons stepping width/height by `gridLength`, and clear. In
+// buttons arranged around the board stepping width/height by
+// `gridLength`, and clear. The editor canvas uses the natural v1
+// cell size (no container fit), so resizing visibly grows or
+// shrinks the board as in v1 (Task 5.3 visual adjustment). In
 // DOM-free environments the recording
 // stub stays, keeping the facade testable without a browser. The
 // v1 editor also
@@ -73,12 +76,6 @@ export class Editor {
   private pointerHandler: PointerHandler | null = null
   private palette: ColorPalette | null = null
   private controls: EditorControls | null = null
-  /**
-   * Canvas width in CSS pixels: the container fit width when the
-   * host page gives one, else the natural v1 size. The editor has
-   * no zoom API in v2 (spec section 2.4), so this is the size.
-   */
-  private baseWidth = 0
   private gesture: LocalGesture | null = null
 
   constructor(options: EditorOptions) {
@@ -103,8 +100,7 @@ export class Editor {
   }
 
   /**
-   * Creates the Canvas editor renderer and sizes it: fit the
-   * container width when the host page gives one, otherwise the
+   * Creates the Canvas editor renderer and sizes it at the
    * natural v1 cell size. Only the current grid is drawn — no
    * fixed 125x50 pre-allocation as in v1. Skipped in DOM-free
    * environments, where the stub renderer stays.
@@ -117,12 +113,12 @@ export class Editor {
       container: this.container,
       model: this.session.requireModel(),
       gridLength: this.session.gridLength,
-      // The facade owns sizing; the renderer's ResizeObserver only
-      // reports that the container changed.
+      // The facade owns sizing (natural cell size); the renderer's
+      // ResizeObserver only reports that the container changed,
+      // which never resizes the editor board.
       onContainerResize: (): void => this.resizeRenderer(),
     })
     this.renderer = renderer
-    this.baseWidth = 0
     this.session.setRenderer(renderer)
     this.resizeRenderer()
     this.refreshCursor()
@@ -131,9 +127,10 @@ export class Editor {
   }
 
   /**
-   * Attaches the editor controls before the canvas: the HTML
-   * palette (always shown, as the v1 palette squares were) and
-   * the size arrows + clear row (Task 5.2).
+   * Attaches the editor controls around the canvas: the HTML
+   * palette (always shown, as the v1 palette squares were), the
+   * clear button and the size arrows in their v1 spatial layout
+   * (Task 5.2, layout adjusted in Task 5.3).
    */
   private attachControls(renderer: EditorRenderer): void {
     const canvas = renderer.getCanvas()
@@ -322,10 +319,12 @@ export class Editor {
   }
 
   /**
-   * Sizes the canvas to the base width (height by aspect) and
-   * redraws exactly once through `renderer.resize`. The base
-   * width is the container fit width when the host page gives
-   * one, else the natural v1 size.
+   * Sizes the canvas at the natural v1 cell size
+   * (`BASE_CELL_SIZE` CSS pixels per cell) and redraws exactly
+   * once through `renderer.resize`. Unlike the nonogram, the
+   * editor does not fit the container: resizing the grid grows or
+   * shrinks the board visibly, as in v1, and the host page scrolls
+   * if the board exceeds it (Task 5.3 visual adjustment).
    */
   private resizeRenderer(): void {
     const renderer = this.renderer
@@ -333,14 +332,8 @@ export class Editor {
       return
     }
     const model = this.session.requireModel()
-    const containerWidth = this.container.clientWidth
-    if (containerWidth > 0) {
-      this.baseWidth = containerWidth
-    } else if (this.baseWidth === 0) {
-      this.baseWidth = model.width * BASE_CELL_SIZE
-    }
-    const width = this.baseWidth
-    const height = (width * model.height) / model.width
+    const width = model.width * BASE_CELL_SIZE
+    const height = model.height * BASE_CELL_SIZE
     const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
     const current = renderer.getState()
     if (
@@ -435,10 +428,6 @@ export class Editor {
     // Same canvas, new geometry: resizing redraws, it never
     // recreates nodes or pre-allocates a maximum grid (Task 5.1).
     this.renderer?.setModel(resized, this.session.gridLength)
-    if (this.container.clientWidth <= 0) {
-      // Natural sizing follows the new grid size.
-      this.baseWidth = 0
-    }
     this.session.replaceModel(resized)
     this.resizeRenderer()
     this.refreshControls()

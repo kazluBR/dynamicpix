@@ -488,6 +488,27 @@ the editor is at 1.2.3.
   and packaging/release (Phase 7). Tests: unit tests unchanged
   (268 passing); E2E grows from 27 to 30 (the three round-trip
   cases).
+- Editor visual adjustment (Task 5.3, additional commit): after
+  testing the editor locally, the author asked for the v1 spatial
+  layout back. The six size arrows moved from a row above the
+  board to their v1 positions around it — height arrows centered
+  below the grid, width arrows mid-height to its right, combined
+  arrows on the bottom-right diagonal, decrease nearer the board
+  than increase in each pair — still real buttons with the same
+  labels and disabled bounds; the clear button sits between the
+  palette and the board, outside the arrow arrangement. The
+  editor canvas also stopped fitting the container width (which
+  made arrow resizes invisible on a blank board: the canvas kept
+  its size and the cells shrank) and now uses the natural v1 cell
+  size of 20 CSS pixels, so the board visibly grows and shrinks
+  when resized and the host page scrolls if needed. The nonogram
+  keeps its container fit. No semantics changed: step is still
+  `gridLength`, bounds are still 3 and 125x50, the drawing is
+  preserved and `generateJson` is untouched. Tests: unit tests
+  unchanged (268 passing); E2E grows from 30 to 31 (arrow
+  positions relative to the canvas and the canvas growing from
+  100px to 200px on an increase-both click; the DOM node count
+  stays 12).
 
 ### Changed
 
