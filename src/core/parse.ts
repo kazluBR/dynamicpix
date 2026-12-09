@@ -19,6 +19,7 @@
 // existed only as helpers inside `tests/core/fixtures.test.ts`;
 // domain logic lives in the core, once.
 
+import { createPuzzleState } from './state.js'
 import type {
   CellIndex,
   PuzzleJson,
@@ -358,11 +359,5 @@ export function parseState(
       cells.push(toCellIndex(color, colorCount))
     }
   }
-  return {
-    cells,
-    marks: Array.from({ length: width * height }, () => false),
-    width,
-    height,
-    historyLength: 0,
-  }
+  return createPuzzleState(cells, width, height)
 }

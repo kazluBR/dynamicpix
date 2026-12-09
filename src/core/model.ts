@@ -31,6 +31,7 @@
 import { assertDefined } from './assert.js'
 import { computeClues } from './clues.js'
 import { toCellIndex } from './parse.js'
+import { createPuzzleState } from './state.js'
 import type { CellIndex, CellPosition, Move, PuzzleJson, PuzzleState } from './types.js'
 
 export interface PuzzleModel {
@@ -165,15 +166,14 @@ class PuzzleModelImpl implements PuzzleModel {
   // Extracted from src/legacy/nonogram.js getState, as the object form:
   // the v1 string form lives in parse.ts (serializeState/parseState).
   toState(): PuzzleState {
-    return {
-      cells: Array.from(this.cells, (cell) => toCellIndex(cell, this.colors.length)),
-      marks: Array.from(this.marks, (marked) => marked === 1),
-      width: this.width,
-      height: this.height,
-      // The model owns no history in Phase 1: the standalone `History`
-      // (Task 1.6) is composed by the facade in Phase 3.
-      historyLength: 0,
-    }
+    // The model owns no history: the standalone `History` (Task 1.6)
+    // is composed by the facade, so `historyLength` stays 0 here.
+    return createPuzzleState(
+      Array.from(this.cells, (cell) => toCellIndex(cell, this.colors.length)),
+      this.width,
+      this.height,
+      Array.from(this.marks, (marked) => marked === 1),
+    )
   }
 
   // Extracted from src/legacy/nonogram.js loadState, as the object
