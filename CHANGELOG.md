@@ -344,6 +344,27 @@ the editor is at 1.2.3.
   grows from 14 to 16 (zoom buttons scale/reset with unchanged
   DOM node count and correct painting after zoom; `setZoom`
   scaling/clamping and `maximize(5)`/`minimize(5)` steps).
+- Phase 4 gate benchmark (Task 4.5): the Phase 2 benchmark
+  repeated against the final renderer — new `canvas-v2` driver
+  (`bench/canvas-v2.ts`, `npm run bench:v2`) driving the real
+  `Nonogram` facade from source through a Vite dev server in the
+  browser runner, same scenarios, metric definitions and timing
+  constants, same Chrome for Testing as the v1 baseline; results
+  in `bench/results/canvas-v2.json`, table and conclusion in
+  ADR-001. Gate criterion met: at 30x30 and 50x50 the final
+  renderer beats the v1 in every metric (drag paint throughput
+  639/302 fps vs 90/21, move 0.81/0.91 ms vs 3.74/14.58 ms,
+  mount 8.7/9.5 ms vs 34.7/93.0 ms, zoom step 10.4/13.5 ms vs
+  12.6/45.2 ms, 9 DOM nodes vs 5,111/14,135, undo snapshots
+  180/500 KB vs 29.2/81.1 MB of serialized SVG). Recorded
+  honestly: the final renderer is slower than the disposable
+  prototype (the gap is clues, validation, history and controls
+  the prototype never had), and the 20x20 zoom step is worse than
+  the v1 (11.6 vs 5.9 ms — a full redraw paints every clue number
+  as canvas text; the known fix is an offscreen clue-layer cache,
+  deliberately not done in the gate task). `editor-max` is
+  measured as a 125x50 nonogram (editor renderer is Phase 5).
+  Phase 4 is complete; Phase 5 (editor Canvas renderer) is next.
 
 ### Changed
 
