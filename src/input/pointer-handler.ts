@@ -9,18 +9,21 @@
 // by the pure `translatePointerInput` from Task 3.3, so the button
 // semantics exist exactly once.
 //
-// Color switching decision (Task 4.3): the middle button is not used.
-// The Nonogram facade renders an HTML palette for multi-color puzzles
-// (the v1 palette, as buttons), and this handler additionally reports
-// the `C` key (Shift+C for the previous color) through `onCycleColor`
-// while the canvas is focused. That gives touch users a palette and
-// keyboard users a shortcut without depending on a middle click.
+// Color switching: the Nonogram facade renders an HTML palette for
+// multi-color puzzles (the v1 palette, as buttons), this handler
+// reports the `C` key (Shift+C for the previous color) through
+// `onCycleColor` while the canvas is focused, and — restored in
+// Task 4.5 for v1 parity — a middle-button press on the canvas
+// cycles to the next color. The middle button is scoped to this
+// canvas, never a global body handler as in v1, and autoscroll is
+// suppressed.
 //
 // Batching: commands produced by pointer events are queued and
 // delivered once per animation frame, followed by `onBatchEnd`, so a
 // fast drag causes at most one redraw per frame (spec section 2.5).
-// `pointerup` / `pointercancel` flush synchronously before
-// `onGestureEnd`, so history and move emission see the final board.
+// Commands only move the drag preview (Task 4.5); `pointerup`
+// flushes synchronously before `onGestureEnd` commits it, while
+// `pointercancel` discards the preview through `onGestureCancel`.
 
 import type { CellIndex, CellPosition } from '../core/types.js'
 import { translatePointerInput } from './pointer.js'
@@ -47,8 +50,10 @@ export interface PointerHandlerOptions {
   readonly onCommand: (command: InputCommand) => void
   /** Called once after each delivered batch (the redraw point). */
   readonly onBatchEnd?: () => void
-  /** Called when a painting gesture ends (up or cancel), after flushing. */
+  /** Called when a painting gesture is released, after flushing. */
   readonly onGestureEnd?: () => void
+  /** Called when a gesture is canceled; its preview is discarded. */
+  readonly onGestureCancel?: () => void
   /** Reports the cell under the pointer for the row/column highlight. */
   readonly onHover?: (cell: CellPosition | null) => void
   /** Reports the `C` color-cycle key: 1 for next, -1 for previous. */
@@ -72,10 +77,7 @@ const ERASER_BUTTON_MASK = 32
 interface ActiveGesture {
   readonly pointerId: number
   readonly buttonsMask: number
-  readonly columns: number
-  readonly visited: Set<number>
-  lastX: number
-  lastY: number
+  lastCell: CellPosition
 }
 
 interface PendingTouch {
@@ -143,6 +145,17 @@ export class PointerHandler implements InputHandler {
       signal,
     })
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
+    // Suppress middle-button autoscroll; the color cycle itself is
+    // reported from pointerdown. Scoped to this canvas only.
+    canvas.addEventListener(
+      'mousedown',
+      (event) => {
+        if (event.button === 1) {
+          event.preventDefault()
+        }
+      },
+      { signal },
+    )
     canvas.addEventListener('keydown', (event) => this.onKeyDown(event), { signal })
   }
 
@@ -162,6 +175,7 @@ export class PointerHandler implements InputHandler {
     this.queue.length = 0
     this.hoverQueued = false
     this.queuedHover = null
+    const hadGesture = this.gesture !== null
     this.gesture = null
     this.pendingTouch = null
     if (this.previousTouchAction !== null) {
@@ -173,17 +187,27 @@ export class PointerHandler implements InputHandler {
       this.previousTabIndex = null
     }
     this.canvas = null
+    if (hadGesture) {
+      // Detaching mid-drag discards the uncommitted preview.
+      this.options.onGestureCancel?.()
+    }
   }
 
   private onPointerDown(event: PointerEvent): void {
     const snapshot = this.snapshot(event, 'down')
     this.queueHover(snapshot)
-    if (
-      !event.isPrimary ||
-      this.gesture !== null ||
-      this.pendingTouch !== null ||
-      this.options.isEnabled?.() === false
-    ) {
+    if (!event.isPrimary || this.gesture !== null || this.pendingTouch !== null) {
+      return
+    }
+    if (event.button === 1) {
+      // v1 parity (Task 4.5): middle press cycles the selected
+      // color, anywhere on the canvas, without painting or marking.
+      event.preventDefault()
+      this.canvas?.focus({ preventScroll: true })
+      this.options.onCycleColor?.(1)
+      return
+    }
+    if (this.options.isEnabled?.() === false) {
       return
     }
     const geometry = this.options.geometry()
@@ -191,8 +215,7 @@ export class PointerHandler implements InputHandler {
       return
     }
     if (event.button !== 0 && event.button !== 2 && event.button !== 5) {
-      // Middle/back/forward buttons never paint (color switching is
-      // palette/`C`-key driven, see the file header).
+      // Back/forward buttons never paint.
       return
     }
     event.preventDefault()
@@ -234,7 +257,7 @@ export class PointerHandler implements InputHandler {
         this.cancelLongPress()
         this.pendingTouch = null
         if (this.startGesture(event.pointerId, pending.start, false)) {
-          this.queueDragSegment(snapshot)
+          this.queueDragPosition(snapshot)
         }
       }
       return
@@ -250,7 +273,7 @@ export class PointerHandler implements InputHandler {
       this.finishGesture(event.pointerId)
       return
     }
-    this.queueDragSegment(snapshot)
+    this.queueDragPosition(snapshot)
   }
 
   private onPointerUp(event: PointerEvent): void {
@@ -266,14 +289,14 @@ export class PointerHandler implements InputHandler {
         this.startGesture(event.pointerId, pending.start, false) &&
         moved >= TOUCH_DRAG_THRESHOLD
       ) {
-        this.queueDragSegment(snapshot)
+        this.queueDragPosition(snapshot)
       }
       this.finishGesture(event.pointerId)
       return
     }
     if (this.gesture !== null && event.pointerId === this.gesture.pointerId) {
       // Include the release point in the path before ending.
-      this.queueDragSegment(snapshot)
+      this.queueDragPosition(snapshot)
       this.finishGesture(event.pointerId)
     }
   }
@@ -287,8 +310,8 @@ export class PointerHandler implements InputHandler {
       return
     }
     if (this.gesture !== null && event.pointerId === this.gesture.pointerId) {
-      // Cells already painted stay painted; the gesture ends here.
-      this.finishGesture(event.pointerId)
+      // Canceled gestures discard their preview; nothing commits.
+      this.cancelGesture(event.pointerId)
     }
   }
 
@@ -304,7 +327,10 @@ export class PointerHandler implements InputHandler {
 
   private onLostPointerCapture(event: PointerEvent): void {
     if (this.gesture !== null && event.pointerId === this.gesture.pointerId) {
-      this.finishGesture(event.pointerId)
+      // Capture lost without a release: discard the preview rather
+      // than leaving it hanging. (After a normal up/cancel the
+      // gesture is already gone, so this does not fire twice.)
+      this.cancelGesture(event.pointerId)
     }
   }
 
@@ -348,22 +374,22 @@ export class PointerHandler implements InputHandler {
           : snapshot.button === 5
             ? ERASER_BUTTON_MASK
             : PRIMARY_BUTTON_MASK,
-      columns: geometry.columns,
-      visited: new Set([command.cell.j * geometry.columns + command.cell.i]),
-      lastX: snapshot.x,
-      lastY: snapshot.y,
+      lastCell: command.cell,
     }
     this.queueCommand(command)
     return true
   }
 
   /**
-   * Queues drag commands for every cell on the segment from the last
-   * pointer position to `snapshot`, interpolating so a fast drag does
-   * not skip cells. Each sample goes through the pure translation;
-   * cells already visited in this gesture are not repeated.
+   * Queues a drag command for the cell currently under the pointer.
+   * The facade turns origin + endpoint into the straight preview
+   * segment, so revisiting cells is reported (backtracking shrinks
+   * the preview) and no path interpolation is needed here: a fast
+   * drag still previews every cell on the segment. Positions
+   * outside the grid clamp to the nearest edge cell, so dragging
+   * past the border previews to the edge and returning shrinks it.
    */
-  private queueDragSegment(snapshot: PointerInputSnapshot): void {
+  private queueDragPosition(snapshot: PointerInputSnapshot): void {
     const gesture = this.gesture
     if (gesture === null) {
       return
@@ -372,38 +398,29 @@ export class PointerHandler implements InputHandler {
     if (geometry.cellSize <= 0) {
       return
     }
-    const dx = snapshot.x - gesture.lastX
-    const dy = snapshot.y - gesture.lastY
-    const distance = Math.hypot(dx, dy)
-    // Quarter-cell sampling cannot skip a cell the segment crosses;
-    // the cap keeps a wild jump (e.g. release far outside) bounded.
-    const steps = Math.min(4096, Math.max(1, Math.ceil(distance / (geometry.cellSize / 4))))
-    for (let step = 1; step <= steps; step++) {
-      const sample: PointerInputSnapshot = {
-        ...snapshot,
-        phase: 'move',
-        x: gesture.lastX + (dx * step) / steps,
-        y: gesture.lastY + (dy * step) / steps,
-        button: -1,
-        buttons: gesture.buttonsMask,
-      }
-      const command = translatePointerInput(sample, {
-        geometry,
-        selectedColor: this.options.selectedColor(),
-        isDragging: true,
-      })
-      if (command === null) {
-        continue
-      }
-      const key = command.cell.j * gesture.columns + command.cell.i
-      if (gesture.visited.has(key)) {
-        continue
-      }
-      gesture.visited.add(key)
-      this.queueCommand(command)
+    const maxX = geometry.originX + geometry.cellSize * geometry.columns
+    const maxY = geometry.originY + geometry.cellSize * geometry.rows
+    const clamped: PointerInputSnapshot = {
+      ...snapshot,
+      phase: 'move',
+      x: Math.min(Math.max(snapshot.x, geometry.originX), maxX - 0.001),
+      y: Math.min(Math.max(snapshot.y, geometry.originY), maxY - 0.001),
+      button: -1,
+      buttons: gesture.buttonsMask,
     }
-    gesture.lastX = snapshot.x
-    gesture.lastY = snapshot.y
+    const command = translatePointerInput(clamped, {
+      geometry,
+      selectedColor: this.options.selectedColor(),
+      isDragging: true,
+    })
+    if (command === null) {
+      return
+    }
+    if (command.cell.i === gesture.lastCell.i && command.cell.j === gesture.lastCell.j) {
+      return
+    }
+    gesture.lastCell = command.cell
+    this.queueCommand(command)
   }
 
   private finishGesture(pointerId: number): void {
@@ -415,6 +432,20 @@ export class PointerHandler implements InputHandler {
     this.flush()
     this.releasePointer(pointerId)
     this.options.onGestureEnd?.()
+  }
+
+  private cancelGesture(pointerId: number): void {
+    if (this.gesture === null) {
+      this.releasePointer(pointerId)
+      return
+    }
+    this.gesture = null
+    // Queued-but-undelivered commands belong to the canceled
+    // preview; dropping them keeps a canceled gesture from
+    // painting after the fact.
+    this.queue.length = 0
+    this.releasePointer(pointerId)
+    this.options.onGestureCancel?.()
   }
 
   private startLongPressTimer(): void {

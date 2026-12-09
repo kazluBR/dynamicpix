@@ -1,5 +1,6 @@
-// E2E tests for the Canvas nonogram renderer (Task 4.2) and the
-// Pointer Events input (Task 4.3), in a real
+// E2E tests for the Canvas nonogram renderer (Task 4.2), the
+// Pointer Events input (Task 4.3) and v1 interaction parity
+// (Task 4.5: drag preview, pencil cursor, middle button), in a real
 // browser against tests/e2e/harness.html.
 //
 // Visual regression approach: screenshots are captured and attached
@@ -311,6 +312,73 @@ test.describe('pointer input (mouse)', () => {
     await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'true')
   })
 
+  test('drag preview paints transiently, backtracking shrinks it, release commits', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+    const start = await cellPoint(page, 0, 0)
+    const end = await cellPoint(page, 3, 0)
+    const back = await cellPoint(page, 1, 0)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 3 })
+    await page.waitForTimeout(50)
+    // Preview is visible on the canvas...
+    expect(await page.evaluate(() => window.harness.cellPixel(2, 0))).toEqual(BLACK)
+    // ...but the model, history and move emission are untouched.
+    let state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells.slice(0, 4)).toEqual([0, 0, 0, 0])
+    expect(state.historyLength).toBe(1)
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toEqual([])
+
+    // Backtracking erases the preview beyond the endpoint.
+    await page.mouse.move(back.x, back.y, { steps: 2 })
+    await page.waitForTimeout(50)
+    expect(await page.evaluate(() => window.harness.cellPixel(1, 0))).toEqual(BLACK)
+    expect(await page.evaluate(() => window.harness.cellPixel(2, 0))).toEqual(WHITE)
+    expect(await page.evaluate(() => window.harness.cellPixel(3, 0))).toEqual(WHITE)
+
+    // Release commits exactly the final preview, as one move.
+    await page.mouse.up()
+    state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells.slice(0, 4)).toEqual([1, 1, 0, 0])
+    expect(state.historyLength).toBe(2)
+    const moves = await page.evaluate(() => window.harness.receivedMoves())
+    expect(moves).toHaveLength(1)
+    expect(moves[0]?.squares.map((square) => square.i)).toEqual([0, 1])
+  })
+
+  test('middle button cycles the color and the pencil cursor follows it', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.loadMario())
+    const buttons = page.locator('#board [aria-label="Color palette"] button')
+    await expect(buttons.nth(0)).toHaveAttribute('aria-pressed', 'true')
+    const cursorBefore = await page.evaluate(() => window.harness.cursorStyle())
+    expect(cursorBefore).toContain('data:image/svg+xml')
+
+    const cell = await cellPoint(page, 0, 0)
+    await page.mouse.click(cell.x, cell.y, { button: 'middle' })
+    await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'true')
+    // Middle click neither paints nor emits a move.
+    const state = await page.evaluate(() => window.harness.getState())
+    expect(state.cells[0]).toBe(0)
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toEqual([])
+    const cursorAfter = await page.evaluate(() => window.harness.cursorStyle())
+    expect(cursorAfter).toContain('data:image/svg+xml')
+    expect(cursorAfter).not.toBe(cursorBefore)
+
+    // Painting now uses the cycled color (blue, index 2).
+    await page.mouse.click(cell.x, cell.y)
+    expect((await page.evaluate(() => window.harness.getState())).cells[0]).toBe(2)
+  })
+
+  test('host can customize the board cursor', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.createWithCursor('crosshair'))
+    expect(await page.evaluate(() => window.harness.cursorStyle())).toBe('crosshair')
+  })
+
   test('freeze blocks painting, solving fires onFinish once and locks input', async ({ page }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.create(2))
@@ -404,6 +472,11 @@ test.describe('pointer input (touch)', () => {
       type: 'touchMove',
       touchPoints: [{ x: end.x, y: end.y, id: 0 }],
     })
+    await page.waitForTimeout(50)
+    // Mark preview is drawn but not committed until release.
+    const previewState = await page.evaluate(() => window.harness.getState())
+    expect([previewState.marks[21], previewState.marks[22]]).toEqual([false, false])
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toEqual([])
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect
       .poll(async () => {
@@ -414,6 +487,34 @@ test.describe('pointer input (touch)', () => {
     const moves = await page.evaluate(() => window.harness.receivedMoves())
     expect(moves.map((move) => move.action)).toEqual(['MARK'])
     expect(moves[0]?.squares.map((square) => square.i)).toEqual([1, 2])
+  })
+
+  test('touch cancel discards the drag preview without committing', async ({ page }) => {
+    await openHarness(page)
+    await page.evaluate(() => window.harness.create(20))
+    const client = await page.context().newCDPSession(page)
+    const start = await cellPoint(page, 0, 0)
+    const end = await cellPoint(page, 2, 0)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: start.x, y: start.y, id: 0 }],
+    })
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: end.x, y: end.y, id: 0 }],
+    })
+    await page.waitForTimeout(50)
+    expect(await page.evaluate(() => window.harness.cellPixel(2, 0))).toEqual(BLACK)
+    expect((await page.evaluate(() => window.harness.getState())).cells.slice(0, 3)).toEqual([
+      0, 0, 0,
+    ])
+    await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    await page.waitForTimeout(50)
+    expect(await page.evaluate(() => window.harness.cellPixel(2, 0))).toEqual(WHITE)
+    expect((await page.evaluate(() => window.harness.getState())).cells.slice(0, 3)).toEqual([
+      0, 0, 0,
+    ])
+    expect(await page.evaluate(() => window.harness.receivedMoves())).toEqual([])
   })
 
   test('zoom buttons scale the canvas once, without per-cell DOM writes', async ({ page }) => {

@@ -4,7 +4,7 @@
 export { Editor } from './editor.js'
 export type { EditorOptions } from './editor.js'
 export { Nonogram } from './nonogram.js'
-export type { NonogramOptions } from './nonogram.js'
+export type { NonogramCursor, NonogramOptions } from './nonogram.js'
 export type {
   Brand,
   CellIndex,

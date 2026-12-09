@@ -14,7 +14,7 @@
 // (Task 4.3); the facade forwards hover cells to `setHighlight`.
 
 import type { PuzzleModel } from '../core/model.js'
-import type { CellPosition, Clue, PuzzleJson } from '../core/types.js'
+import type { CellIndex, CellPosition, Clue, PuzzleJson } from '../core/types.js'
 import { CanvasRenderer } from './canvas-renderer.js'
 import type { DirtyRegion } from './renderer.js'
 
@@ -23,6 +23,14 @@ const LINE_COLOR = '#808080'
 const MARK_COLOR = '#808080'
 const RULE_COLOR = '#ff00ff'
 const NUMBER_DEFAULT_COLOR = '#ffffff'
+
+/** One transient drag-preview cell drawn over the model (Task 4.5). */
+export interface NonogramPreviewSquare {
+  readonly i: number
+  readonly j: number
+  readonly color: CellIndex
+  readonly marked: boolean
+}
 
 /** Options accepted by {@link NonogramRenderer}. */
 export interface NonogramRendererOptions {
@@ -70,6 +78,7 @@ export class NonogramRenderer extends CanvasRenderer {
   private readonly puzzle: PuzzleJson
   private readonly showErrorsImmediately: boolean
   private highlight: CellPosition | null = null
+  private readonly preview = new Map<string, NonogramPreviewSquare>()
   private readonly validRows: boolean[]
   private readonly validColumns: boolean[]
   // Font measured once per cell size, never per cell per frame.
@@ -124,6 +133,19 @@ export class NonogramRenderer extends CanvasRenderer {
     }
   }
 
+  /**
+   * Replaces the transient drag preview drawn over the model. The
+   * facade redraws the affected bands; an empty array clears it.
+   * Preview cells never change validation or error crosses, which
+   * only move when the gesture commits (Task 4.5).
+   */
+  setPreview(squares: readonly NonogramPreviewSquare[]): void {
+    this.preview.clear()
+    for (const square of squares) {
+      this.preview.set(`${square.i},${square.j}`, square)
+    }
+  }
+
   override draw(dirty: DirtyRegion | null): void {
     this.refreshValidation(dirty)
     super.draw(dirty)
@@ -153,7 +175,8 @@ export class NonogramRenderer extends CanvasRenderer {
     size: number,
   ): void {
     const position: CellPosition = { i, j }
-    const colorIndex = this.model.getCell(position)
+    const preview = this.preview.get(`${i},${j}`)
+    const colorIndex = preview?.color ?? this.model.getCell(position)
     // Background and painted square share the v1 5% inset, so grid
     // and highlight lines on the cell border are never painted over.
     ctx.fillStyle = this.model.colors[0] ?? '#ffffff'
@@ -162,7 +185,7 @@ export class NonogramRenderer extends CanvasRenderer {
       ctx.fillStyle = this.model.colors[colorIndex] ?? '#000000'
       ctx.fillRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9)
     }
-    if (this.model.isMarked(position)) {
+    if (preview?.marked ?? this.model.isMarked(position)) {
       ctx.fillStyle = MARK_COLOR
       ctx.font = `${size}px serif`
       ctx.textAlign = 'center'
@@ -170,6 +193,7 @@ export class NonogramRenderer extends CanvasRenderer {
       ctx.fillText('•', x + size / 2, y + size / 2)
     }
     if (
+      preview === undefined &&
       this.showErrorsImmediately &&
       colorIndex !== 0 &&
       colorIndex !== this.model.getSolutionCell(position)

@@ -344,6 +344,39 @@ the editor is at 1.2.3.
   grows from 14 to 16 (zoom buttons scale/reset with unchanged
   DOM node count and correct painting after zoom; `setZoom`
   scaling/clamping and `maximize(5)`/`minimize(5)` steps).
+- v1 interaction parity (Task 4.5): three behaviors the owner
+  missed when first playing the v2 board are back. (1) Drag
+  preview: while the pointer is down, painting/marking is
+  transient — the straight horizontal or vertical segment from
+  the gesture origin to the current endpoint (a diagonal endpoint
+  previews only the origin, as v1's auxiliary layer did) is drawn
+  on the Canvas over the unchanged model, backtracking shrinks
+  it, and only release commits (model, one history entry, move
+  emission, validation/`onFinish`). `getState()` during a drag
+  therefore still reports the pre-gesture board. Touch uses the
+  same preview: a tap commits on release, a touch drag previews
+  its segment, and a long-press mark previews until release;
+  `pointercancel`, lost pointer capture and detach discard the
+  preview without committing. The Task 4.3 move contract is
+  preserved (one history entry per gesture, one move per changed
+  layer, exact relay). (2) Pencil cursor: the board shows the v1
+  SVG pencil filled with the selected color
+  (`src/render/pencil-cursor.ts`, applied through
+  `Renderer.setCursor`), refreshed on every color change; hosts
+  can customize it with the new `cursor` facade option — a
+  complete CSS `cursor` string, or a function from the selected
+  color to one (`NonogramCursor`, exported from the barrel).
+  (3) Middle button: a middle press on the canvas cycles to the
+  next palette color without painting, marking or autoscrolling,
+  scoped to the canvas (never v1's global `document.body`
+  handler); palette buttons and `C` / `Shift+C` keep working.
+  This revises the Task 4.3 color-switching decision. Tests: 6
+  new unit tests (preview/backtrack/diagonal/cancel transaction,
+  middle-button cycling, pencil cursor encoding; 255 unit tests
+  passing); E2E grows from 16 to 20 (preview with backtracking
+  and commit-on-release, middle button + cursor following the
+  color, custom cursor, touch-cancel discarding the preview;
+  long-press now also asserts the uncommitted preview).
 
 ### Changed
 

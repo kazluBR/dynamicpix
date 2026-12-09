@@ -115,11 +115,12 @@ src/
     nonogram-renderer.ts   # nonogram drawing
     color-palette.ts       # HTML color palette buttons (multi-color)
     zoom-controls.ts       # HTML zoom buttons (canvas scale)
+    pencil-cursor.ts       # v1 pencil cursor filled with the selected color
     editor-renderer.ts     # editor drawing
   input/                   # input — translates events into domain commands
     pointer.ts             # InputHandler contract + pure pointer translation (no listeners)
     pointer-handler.ts     # Pointer Events (mouse, touch, pen)
-    local-gesture.ts       # one local drag as a transaction (toggle semantics, move building)
+    local-gesture.ts       # one local drag as a preview transaction (commit on release)
     keyboard.ts            # keyboard (arrows, Space/Enter, X, Ctrl+Z)
   a11y/                    # accessibility — ARIA layer + text fallback
     aria.ts

@@ -1,7 +1,9 @@
-// Tests for the concrete Pointer Events handler (Task 4.3) against a
-// fake canvas: listener lifecycle, animation-frame batching, drag
-// path interpolation, touch tap/drag/long-press timing and the
-// color-cycle key. Real-browser behavior is covered by E2E tests.
+// Tests for the concrete Pointer Events handler (Tasks 4.3 and
+// 4.5) against a fake canvas: listener lifecycle, animation-frame
+// batching, drag preview endpoints (including backtracking), touch
+// tap/drag/long-press timing, middle-button and `C`-key color
+// cycling, and gesture cancellation. Real-browser behavior is
+// covered by E2E tests.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toCellIndex } from '../../src/core/parse.js'
 import type { CellPosition } from '../../src/core/types.js'
@@ -83,6 +85,7 @@ interface Harness {
   cycles: number[]
   batchEnds: () => number
   gestureEnds: () => number
+  gestureCancels: () => number
   runFrame: () => void
   pendingFrames: () => number
 }
@@ -94,6 +97,7 @@ function setup(enabled = true): Harness {
   const cycles: number[] = []
   let batchEnds = 0
   let gestureEnds = 0
+  let gestureCancels = 0
   let nextFrameId = 1
   const frames = new Map<number, FrameRequestCallback>()
   const handler = new PointerHandler({
@@ -108,6 +112,9 @@ function setup(enabled = true): Harness {
     },
     onGestureEnd: (): void => {
       gestureEnds++
+    },
+    onGestureCancel: (): void => {
+      gestureCancels++
     },
     onHover: (cell): void => {
       hovers.push(cell)
@@ -134,6 +141,7 @@ function setup(enabled = true): Harness {
     cycles,
     batchEnds: (): number => batchEnds,
     gestureEnds: (): number => gestureEnds,
+    gestureCancels: (): number => gestureCancels,
     runFrame: (): void => {
       const pending = [...frames.values()]
       frames.clear()
@@ -150,7 +158,7 @@ afterEach(() => {
 })
 
 describe('PointerHandler mouse input', () => {
-  it('batches a drag per frame and paints every cell on the path', () => {
+  it('batches a drag per frame and reports preview endpoints, including backtracking', () => {
     const h = setup()
     const start = center(0, 0)
     const end = center(3, 0)
@@ -158,24 +166,28 @@ describe('PointerHandler mouse input', () => {
     // Nothing is delivered synchronously: commands wait for the frame.
     expect(h.commands).toEqual([])
     expect(h.pendingFrames()).toBe(1)
-    // One fast jump across three cells: interpolation fills the path.
+    // One fast jump across three cells: only the endpoint is
+    // reported; the facade fills the straight preview segment.
     h.canvas.dispatchEvent(pointerEvent('pointermove', end.x, end.y, { button: -1, buttons: 1 }))
     expect(h.commands).toEqual([])
     h.runFrame()
     expect(h.commands.map((command) => [command.kind, command.cell.i, command.cell.j])).toEqual([
       ['paint', 0, 0],
-      ['drag', 1, 0],
-      ['drag', 2, 0],
       ['drag', 3, 0],
     ])
     expect(h.batchEnds()).toBe(1)
     expect(h.canvas.captured).toEqual([1])
 
-    h.canvas.dispatchEvent(pointerEvent('pointerup', end.x, end.y, { buttons: 0 }))
+    // Backtracking is reported too, so the preview can shrink.
+    const back = center(1, 0)
+    h.canvas.dispatchEvent(pointerEvent('pointermove', back.x, back.y, { button: -1, buttons: 1 }))
+    h.runFrame()
+    expect(h.commands.at(-1)?.cell).toEqual({ i: 1, j: 0 })
+
+    h.canvas.dispatchEvent(pointerEvent('pointerup', back.x, back.y, { buttons: 0 }))
     expect(h.gestureEnds()).toBe(1)
+    expect(h.gestureCancels()).toBe(0)
     expect(h.canvas.released).toEqual([1])
-    // Revisiting cells inside one drag does not repeat commands.
-    expect(h.commands).toHaveLength(4)
   })
 
   it('hovering without a button reports highlight but never paints', () => {
@@ -203,12 +215,20 @@ describe('PointerHandler mouse input', () => {
     expect(menu.defaultPrevented).toBe(true)
   })
 
-  it('ignores the middle button and reports the C color-cycle key', () => {
+  it('middle button cycles the color without painting; C key cycles too', () => {
     const h = setup()
     const cell = center(0, 0)
-    h.canvas.dispatchEvent(pointerEvent('pointerdown', cell.x, cell.y, { button: 1, buttons: 4 }))
+    const down = pointerEvent('pointerdown', cell.x, cell.y, { button: 1, buttons: 4 })
+    h.canvas.dispatchEvent(down)
     h.runFrame()
     expect(h.commands).toEqual([])
+    expect(h.cycles).toEqual([1])
+    expect(down.defaultPrevented).toBe(true)
+    // Autoscroll is suppressed on mousedown, scoped to the canvas.
+    const mouseDown = new Event('mousedown', { cancelable: true })
+    Object.assign(mouseDown, { button: 1 })
+    h.canvas.dispatchEvent(mouseDown)
+    expect(mouseDown.defaultPrevented).toBe(true)
     const key = (keyName: string, shiftKey: boolean): Event => {
       const event = new Event('keydown', { cancelable: true })
       Object.assign(event, {
@@ -223,7 +243,7 @@ describe('PointerHandler mouse input', () => {
     h.canvas.dispatchEvent(key('c', false))
     h.canvas.dispatchEvent(key('C', true))
     h.canvas.dispatchEvent(key('x', false))
-    expect(h.cycles).toEqual([1, -1])
+    expect(h.cycles).toEqual([1, 1, -1])
     expect(h.canvas.tabIndex).toBe(0)
     expect(h.canvas.style.touchAction).toBe('none')
   })
@@ -278,12 +298,11 @@ describe('PointerHandler touch input', () => {
     h.runFrame()
     expect(h.commands.map((command) => [command.kind, command.cell.i, command.cell.j])).toEqual([
       ['paint', 0, 2],
-      ['drag', 1, 2],
       ['drag', 2, 2],
     ])
     vi.advanceTimersByTime(1000)
     h.runFrame()
-    expect(h.commands).toHaveLength(3)
+    expect(h.commands).toHaveLength(2)
     h.canvas.dispatchEvent(
       pointerEvent('pointerup', end.x, end.y, { pointerType: 'touch', buttons: 0 }),
     )
@@ -388,14 +407,26 @@ describe('PointerHandler lifecycle', () => {
     h.handler.detach()
   })
 
-  it('pointercancel ends an active drag and commits what was painted', () => {
+  it('pointercancel discards an active drag preview instead of committing', () => {
     const h = setup()
     const start = center(0, 0)
     const end = center(1, 0)
     h.canvas.dispatchEvent(pointerEvent('pointerdown', start.x, start.y, { buttons: 1 }))
     h.canvas.dispatchEvent(pointerEvent('pointermove', end.x, end.y, { button: -1, buttons: 1 }))
-    h.canvas.dispatchEvent(pointerEvent('pointercancel', end.x, end.y, { buttons: 0 }))
+    h.runFrame()
     expect(h.commands.map((command) => command.cell.i)).toEqual([0, 1])
-    expect(h.gestureEnds()).toBe(1)
+    h.canvas.dispatchEvent(pointerEvent('pointercancel', end.x, end.y, { buttons: 0 }))
+    expect(h.gestureEnds()).toBe(0)
+    expect(h.gestureCancels()).toBe(1)
+  })
+
+  it('detach mid-drag cancels the preview', () => {
+    const h = setup()
+    const cell = center(0, 0)
+    h.canvas.dispatchEvent(pointerEvent('pointerdown', cell.x, cell.y, { buttons: 1 }))
+    h.runFrame()
+    h.handler.detach()
+    expect(h.gestureEnds()).toBe(0)
+    expect(h.gestureCancels()).toBe(1)
   })
 })
