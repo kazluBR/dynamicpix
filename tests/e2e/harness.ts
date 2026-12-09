@@ -1,4 +1,4 @@
-// E2E harness page (Tasks 4.2-4.5, 5.1 and 5.2): exposes the Nonogram
+// E2E harness page (Tasks 4.2-4.5, 5.1-5.3): exposes the Nonogram
 // and Editor facades and a deterministic puzzle generator on
 // `window` so Playwright can drive the real Canvas renderers in a
 // real browser. Test-only code; it is never part of the published
@@ -42,6 +42,7 @@ interface Harness {
   pixelAt(x: number, y: number): number[]
   cellPixel(i: number, j: number): number[]
   createEditor(size: number): void
+  loadEditorJson(json: PuzzleJson): void
   editorSetGridLength(value: number): void
   editorSetPalette(colors: string[]): void
   editorClear(): void
@@ -338,6 +339,17 @@ const harness: Harness = {
     })
     editor.init(blankEditorPuzzle(size))
   },
+  loadEditorJson(json) {
+    editor?.destroy()
+    editorChangeCount = 0
+    editor = new Editor({
+      container: editorContainer,
+      onChange: (): void => {
+        editorChangeCount++
+      },
+    })
+    editor.init(json)
+  },
   editorSetGridLength(value) {
     requireEditor().setGridLength(value)
   },
@@ -352,8 +364,15 @@ const harness: Harness = {
   },
   loadPuzzleJson(json) {
     game?.destroy()
+    received.length = 0
+    finishes = 0
     puzzle = json
-    game = new Nonogram({ container })
+    game = new Nonogram({
+      container,
+      onFinish: (): void => {
+        finishes++
+      },
+    })
     game.init(json)
   },
   editorState() {

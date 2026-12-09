@@ -467,6 +467,28 @@ the editor is at 1.2.3.
   nonogram; DOM node count is now 12 — canvas + palette +
   controls — still a handful, not thousands).
 
+- Editor to nonogram round-trip (Task 5.3, Checkpoint 3): Phase 5
+  closes with proof that the editor and the nonogram talk to each
+  other through the puzzle JSON, exercised end to end in a real
+  browser (`tests/e2e/roundtrip.spec.ts`). Three cases: a puzzle
+  drawn by hand in the editor with real pointer gestures (drag
+  preview committing on release, palette color selection), and
+  the Mario and Pikachu fixtures loaded into the editor — in each
+  case `generateJson()` output is loaded into the nonogram and
+  played to completion with real pointer drags, one horizontal
+  run at a time, ending in a valid `check()` and exactly one
+  `onFinish`; the regenerated fixture JSON reproduces the
+  original exactly (colors, settings, points and clue lists), and
+  the final board state equals the generated points. The E2E
+  harness gained `loadEditorJson`, and `loadPuzzleJson` now wires
+  `onFinish` like the other game loaders. No integration defect
+  surfaced, so no library code changed in this task. From here
+  the v2 is usable — editor and nonogram both playable in Canvas;
+  the remaining phases are responsiveness/accessibility (Phase 6)
+  and packaging/release (Phase 7). Tests: unit tests unchanged
+  (268 passing); E2E grows from 27 to 30 (the three round-trip
+  cases).
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:
