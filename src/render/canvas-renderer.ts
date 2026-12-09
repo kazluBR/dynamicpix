@@ -25,6 +25,12 @@ import type { PuzzleModel } from '../core/model.js'
 import type { CellIndex, CellPosition } from '../core/types.js'
 import type { DirtyRegion, Renderer } from './renderer.js'
 
+/** Container content-box size in CSS pixels (Task 6.1). */
+export interface ContainerSize {
+  readonly width: number
+  readonly height: number
+}
+
 /** Options accepted by {@link CanvasRenderer}. */
 export interface CanvasRendererOptions {
   /**
@@ -34,13 +40,15 @@ export interface CanvasRendererOptions {
    */
   readonly container?: HTMLElement
   /**
-   * Called when the observed container changes size, instead of the
-   * renderer resizing itself to the container box. The facade owns
-   * sizing (fit width × zoom, Task 4.4), so it recomputes the canvas
-   * size; without this callback the renderer resizes to the
-   * container's content box directly.
+   * Called with the container content-box size when it changes (or
+   * when the device pixel ratio changes), instead of the renderer
+   * resizing itself to the container box. The facade owns sizing
+   * (nonogram fit width × zoom, Task 4.4; editor natural cell
+   * size, Task 5.3), so it recomputes the canvas size; without
+   * this callback the renderer resizes to the container's content
+   * box directly.
    */
-  readonly onContainerResize?: () => void
+  readonly onContainerResize?: (size: ContainerSize) => void
   /**
    * Existing canvas to draw on, instead of creating one. Mainly a seam
    * for tests and for facades that already own the element.
@@ -112,6 +120,23 @@ export abstract class CanvasRenderer implements Renderer {
   private ctx: CanvasRenderingContext2D | null
   private readonly container: HTMLElement | null
   private observer: ResizeObserver | null = null
+  private readonly onContainerResize: ((size: ContainerSize) => void) | null
+  // Last size the ResizeObserver reported. The canvas resizing can
+  // change the container's own box (height follows the canvas;
+  // a shrink-wrapping container follows its width too), which
+  // re-fires the observer: identical reports are dropped here so
+  // a resize never loops or redraws twice (Task 6.1).
+  private lastContainerSize: ContainerSize | null = null
+  // Resolution media query watching for DPR changes (dragging the
+  // window between monitors, browser zoom): re-armed after every
+  // change, removed on destroy (Task 6.1).
+  private dprQuery: MediaQueryList | null = null
+  private dprListener: (() => void) | null = null
+  // Board dimensions at the last resize, so an identical-size
+  // resize after a board resize still redraws (editor grid
+  // resize to a same-sized canvas with a different model).
+  private lastResizeColumns = -1
+  private lastResizeRows = -1
   // Geometry is protected (not private) so subclasses can lay out
   // clue areas and grid lines without duplicating the math (Task 4.2).
   protected columns: number
@@ -152,23 +177,66 @@ export abstract class CanvasRenderer implements Renderer {
     if (this.container !== null && canvas.parentElement !== this.container) {
       this.container.appendChild(canvas)
     }
+    this.onContainerResize = options.onContainerResize ?? null
     if (this.container !== null && typeof ResizeObserver !== 'undefined') {
-      const onContainerResize = options.onContainerResize
       this.observer = new ResizeObserver((entries) => {
         const entry = entries[0]
-        if (entry === undefined) {
+        if (entry === undefined || this.destroyed) {
           return
         }
-        if (onContainerResize !== undefined) {
-          onContainerResize()
+        const size = { width: entry.contentRect.width, height: entry.contentRect.height }
+        const last = this.lastContainerSize
+        if (last !== null && last.width === size.width && last.height === size.height) {
           return
         }
-        const ratio =
-          typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
-        this.resize(entry.contentRect.width, entry.contentRect.height, ratio)
+        this.lastContainerSize = size
+        if (this.onContainerResize !== null) {
+          this.onContainerResize(size)
+          return
+        }
+        this.resize(size.width, size.height, currentDevicePixelRatio())
       })
       this.observer.observe(this.container)
     }
+    this.watchDevicePixelRatio()
+  }
+
+  /**
+   * Watches for device pixel ratio changes through a resolution
+   * media query pinned to the current ratio: when it stops
+   * matching (window dragged to a monitor with another ratio,
+   * browser zoom), the facade is notified like a container
+   * resize — or, without a facade callback, the canvas is
+   * resized at the same CSS size with the new ratio — and the
+   * watch re-arms at the new ratio. No-op where `matchMedia`
+   * is unavailable (DOM-free tests).
+   */
+  private watchDevicePixelRatio(): void {
+    if (this.destroyed || typeof matchMedia === 'undefined') {
+      return
+    }
+    const query = matchMedia(`(resolution: ${currentDevicePixelRatio()}dppx)`)
+    const listener = (): void => {
+      if (this.destroyed) {
+        return
+      }
+      this.watchDevicePixelRatio()
+      if (this.onContainerResize !== null) {
+        this.onContainerResize(
+          this.lastContainerSize ?? {
+            width: this.container?.clientWidth ?? this.cssWidth,
+            height: this.container?.clientHeight ?? this.cssHeight,
+          },
+        )
+        return
+      }
+      if (this.cssWidth > 0 && this.cssHeight > 0) {
+        this.resize(this.cssWidth, this.cssHeight, currentDevicePixelRatio())
+      }
+    }
+    this.dprQuery = query
+    this.dprListener = listener
+    query.addEventListener('change', listener, { once: true })
   }
 
   /**
@@ -431,6 +499,22 @@ export abstract class CanvasRenderer implements Renderer {
       return
     }
     const ratio = dpr > 0 ? dpr : 1
+    // Identical geometry redraws nothing: ResizeObserver echoes
+    // and height-only container changes land here (Task 6.1). A
+    // board resize to the same canvas size still redraws, as the
+    // model behind it changed.
+    if (
+      this.cssWidth === width &&
+      this.cssHeight === height &&
+      this.dpr === ratio &&
+      this.lastResizeColumns === this.columns &&
+      this.lastResizeRows === this.rows &&
+      this.cellSize > 0
+    ) {
+      return
+    }
+    this.lastResizeColumns = this.columns
+    this.lastResizeRows = this.rows
     this.cssWidth = width
     this.cssHeight = height
     this.dpr = ratio
@@ -495,10 +579,20 @@ export abstract class CanvasRenderer implements Renderer {
       this.observer.disconnect()
       this.observer = null
     }
+    if (this.dprQuery !== null && this.dprListener !== null) {
+      this.dprQuery.removeEventListener('change', this.dprListener)
+      this.dprQuery = null
+      this.dprListener = null
+    }
     if (this.canvas !== null) {
       this.canvas.remove()
       this.canvas = null
     }
     this.ctx = null
   }
+}
+
+/** Current device pixel ratio, 1 where unavailable (DOM-free). */
+function currentDevicePixelRatio(): number {
+  return typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
 }

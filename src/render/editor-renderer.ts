@@ -20,6 +20,7 @@ import type { CalculatedValues } from '../core/calculated.js'
 import type { PuzzleModel } from '../core/model.js'
 import type { CellPosition } from '../core/types.js'
 import { CanvasRenderer } from './canvas-renderer.js'
+import type { ContainerSize } from './canvas-renderer.js'
 import type { PreviewSquare } from './canvas-renderer.js'
 
 /** Options accepted by {@link EditorRenderer}. */
@@ -27,7 +28,7 @@ export interface EditorRendererOptions {
   /** Element that will own the canvas (created and appended here). */
   readonly container?: HTMLElement
   /** Facade sizing callback, forwarded to the base class. */
-  readonly onContainerResize?: () => void
+  readonly onContainerResize?: (size: ContainerSize) => void
   /** Existing canvas to draw on, instead of creating one (test seam). */
   readonly canvas?: HTMLCanvasElement
   /** The composed core model; the renderer only reads it. */
