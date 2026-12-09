@@ -1,5 +1,12 @@
 {
   "description": "JavaScript/TypeScript library to create and play nonograms, embeddable in other projects.",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.0.0",
+      "onFail": "error"
+    }
+  },
   "devDependencies": {
     "@playwright/test": "^1.49.1",
     "@typescript-eslint/eslint-plugin": "^7.18.0",

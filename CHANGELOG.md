@@ -197,6 +197,29 @@ the editor is at 1.2.3.
 - 3 state construction tests in `tests/core/state.test.ts`
   (empty-marks/zero-history defaults, explicit marks and history,
   arrays stored without copying); 206 tests passing in total.
+- Node 24 tooling migration (Task 3.6): development and CI move
+  from Node 20 (end-of-life since 2026-04-30) to Node 24
+  (Maintenance LTS, supported until 2028-04-30). `.nvmrc` pins
+  `24` as the single source of truth and `devEngines.runtime` in
+  `package.json` requires Node `^24.0.0` with `onFail: "error"`
+  for contributors; no `engines` field is added, so consumers of
+  the browser library are unaffected. This closes the pending
+  decision recorded under Notes (Task 0.4): the CI warning that
+  Node.js 20 is deprecated on the runners and the workflow kept
+  Node 20 "until a decision to upgrade is recorded" — this is
+  that decision. The workflow side (`actions/checkout@v7` and
+  `actions/setup-node@v7`, both on the Node 24 action runtime,
+  plus `node-version-file: .nvmrc` in `.github/workflows/ci.yml`)
+  is committed by the maintainer on this branch, since the GitHub
+  App has no Workflows permission. No dependency was upgraded
+  in this task and `package-lock.json` is unchanged; toolchain
+  modernization (ESLint, Vite, Vitest) is a separate task, now
+  on Node 24. Validation on this branch: clean install on
+  Node v24.22.1 with npm 10.9.4, `npm ci` without
+  `EBADENGINE`, `npx tsc --noEmit`, lint (0 errors), 206 tests
+  in 16 files, build and the `bench` / `bench:canvas` smoke
+  tests all green. Phase 3 is complete; Phase 4 (Canvas
+  nonogram renderer) is next.
 
 ### Changed
 

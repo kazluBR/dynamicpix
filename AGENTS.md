@@ -28,6 +28,10 @@ nonograms, embeddable in other projects and for the community.
 
 ## How to run, test and build
 
+Development requires Node.js 24 (see `.nvmrc`; `devEngines` in
+`package.json` enforces it for contributors). Run `nvm use` (or
+your version manager's equivalent) before installing.
+
 ```bash
 npm ci                # installs the exact dependencies from the lockfile
 npm run dev           # development server
