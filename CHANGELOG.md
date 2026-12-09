@@ -438,6 +438,35 @@ the editor is at 1.2.3.
   commit on release, middle-button color cycling, right button
   not marking).
 
+- Editor specifics (Task 5.2): the editor gains its HTML controls
+  — palette buttons (the Phase 4 `ColorPalette`, now always shown
+  as the v1 palette squares were, rebuilt on `setPalette` with the
+  selection reset to the first paintable color), the six v1 size
+  arrows as real buttons (`src/render/editor-controls.ts`:
+  width, height and both, stepping by `gridLength` within the v1
+  bounds — minimum dimension 3, maximum 125x50 — each dimension
+  independently, disabled when its step would cross a bound) and
+  a clear button backed by a new `Editor.clear()` (one history
+  entry, undo restores the drawing, clearing a blank board is a
+  no-op). Arrow resizes preserve the overlapping drawing on the
+  same canvas and restart history, like `setGridLength`;
+  `onChange` fires once per committed change (paint gesture,
+  resize, clear, palette). `generateJson` keeps the exact v1
+  structure — colors rebuilt from the cells in scan order with
+  unused palette colors dropped and indices remapped, clues
+  recomputed — validated against the Mario fixture (exact
+  reproduction), a new drawing at 5x5 and 20x20 in E2E (structure
+  asserted field by field, generated JSON loaded into the v2
+  nonogram), and the blank-drawing case (clue lengths clamp to 1,
+  the divergence recorded in Task 3.1, so the JSON stays
+  loadable). Tests: 3 new unit tests (clear/undo/no-op, unused
+  color drop, blank JSON; 268 unit tests passing); E2E grows
+  from 23 to 27 (`tests/e2e/editor.spec.ts`: palette selection
+  and rebuild, size arrows with bounds, clear + undo,
+  generateJson structure at two sizes loading into the
+  nonogram; DOM node count is now 12 — canvas + palette +
+  controls — still a handful, not thousands).
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:

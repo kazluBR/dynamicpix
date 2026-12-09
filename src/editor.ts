@@ -15,8 +15,11 @@
 // Pointer Events handler with drag preview, pencil cursor and
 // middle-button color cycling, reusing the Phase 4 interaction
 // path; the editor has no mark layer, so right-button/long-press
-// input is ignored, as in v1. HTML palette buttons, size arrows
-// and clear are Task 5.2. In DOM-free environments the recording
+// input is ignored, as in v1. Since Task 5.2 the facade also
+// attaches the editor controls: HTML palette buttons (reusing the
+// Phase 4 palette, always shown as in v1), the v1 size arrows as
+// buttons stepping width/height by `gridLength`, and clear. In
+// DOM-free environments the recording
 // stub stays, keeping the facade testable without a browser. The
 // v1 editor also
 // had `maximize` / `minimize`; spec section 2.4 does not list them
@@ -31,6 +34,13 @@ import { FacadeSession } from './facade-session.js'
 import { LocalGesture } from './input/local-gesture.js'
 import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
+import { ColorPalette } from './render/color-palette.js'
+import {
+  EditorControls,
+  MAX_EDITOR_HEIGHT,
+  MAX_EDITOR_WIDTH,
+  MIN_EDITOR_DIMENSION,
+} from './render/editor-controls.js'
 import { EditorRenderer } from './render/editor-renderer.js'
 import { resolveBoardCursor } from './render/pencil-cursor.js'
 import type { BoardCursor } from './render/pencil-cursor.js'
@@ -61,6 +71,8 @@ export class Editor {
   private readonly cursor: EditorCursor | undefined
   private renderer: EditorRenderer | null = null
   private pointerHandler: PointerHandler | null = null
+  private palette: ColorPalette | null = null
+  private controls: EditorControls | null = null
   /**
    * Canvas width in CSS pixels: the container fit width when the
    * host page gives one, else the natural v1 size. The editor has
@@ -115,6 +127,59 @@ export class Editor {
     this.resizeRenderer()
     this.refreshCursor()
     this.attachInput(renderer)
+    this.attachControls(renderer)
+  }
+
+  /**
+   * Attaches the editor controls before the canvas: the HTML
+   * palette (always shown, as the v1 palette squares were) and
+   * the size arrows + clear row (Task 5.2).
+   */
+  private attachControls(renderer: EditorRenderer): void {
+    const canvas = renderer.getCanvas()
+    if (canvas === null) {
+      return
+    }
+    this.controls?.destroy()
+    this.controls = null
+    this.attachPalette(canvas)
+    this.controls = new EditorControls(this.container, canvas, {
+      onResize: (widthDirection, heightDirection): void =>
+        this.resizeByStep(widthDirection, heightDirection),
+      onClear: (): void => this.clear(),
+    })
+    this.refreshControls()
+  }
+
+  /** (Re)builds the palette buttons for the model's current colors. */
+  private attachPalette(canvas: HTMLCanvasElement): void {
+    this.palette?.destroy()
+    this.palette = ColorPalette.create(
+      this.container,
+      canvas,
+      this.session.requireModel().colors,
+      (index): void => this.selectColor(index),
+      true,
+    )
+    this.palette?.refresh(this.session.selectedColor)
+  }
+
+  /** Selects a palette color by index (1 is the first paintable color). */
+  private selectColor(index: number): void {
+    const colors = this.session.requireModel().colors
+    if (index < 1 || index >= colors.length) {
+      return
+    }
+    this.session.selectedColor = toCellIndex(index, colors.length)
+    this.session.markMode = false
+    this.palette?.refresh(this.session.selectedColor)
+    this.refreshCursor()
+  }
+
+  /** Reflects the current board size in the size-arrow bounds. */
+  private refreshControls(): void {
+    const model = this.session.requireModel()
+    this.controls?.refresh(model.width, model.height, this.session.gridLength)
   }
 
   /**
@@ -152,10 +217,14 @@ export class Editor {
     handler.attach(canvas)
   }
 
-  /** Detaches pointer input. */
+  /** Detaches pointer input and removes palette/control buttons. */
   private detachInput(): void {
     this.pointerHandler?.detach()
     this.pointerHandler = null
+    this.palette?.destroy()
+    this.palette = null
+    this.controls?.destroy()
+    this.controls = null
   }
 
   /** Cycles the selected paint color (`C` / `Shift+C` and middle button). */
@@ -169,6 +238,7 @@ export class Editor {
     const next = (current + direction + paintable) % paintable
     this.session.selectedColor = toCellIndex(next + 1, colors.length)
     this.session.markMode = false
+    this.palette?.refresh(this.session.selectedColor)
     this.refreshCursor()
   }
 
@@ -286,8 +356,9 @@ export class Editor {
   }
 
   /**
-   * Resizes the square grid to `value` x `value`, preserving the
-   * overlapping drawing and marks (v1 kept the drawing in a
+   * Resizes the square grid to `value` x `value` and sets the grid
+   * setting to `value` (v1 `setGridLength` did both), preserving
+   * the overlapping drawing and marks (v1 kept the drawing in a
    * pre-allocated maximum grid and only changed the visible area;
    * the core model has fixed dimensions, so the facade rebuilds it
    * at the new size). Undo history restarts at the resized board:
@@ -297,14 +368,43 @@ export class Editor {
     if (!Number.isInteger(value) || value <= 1) {
       throw new RangeError(`Grid length must be an integer greater than 1, got ${value}.`)
     }
+    this.session.gridLength = value
+    this.resizeBoard(value, value)
+  }
+
+  /**
+   * One size-arrow step (Task 5.2): width and/or height move by
+   * `gridLength`, each dimension independently bounded as in v1
+   * (minimum 3, maximum 125x50); a dimension whose step would
+   * cross its bound stays put, as the v1 arrows reverted it.
+   */
+  private resizeByStep(widthDirection: -1 | 0 | 1, heightDirection: -1 | 0 | 1): void {
+    const model = this.session.requireModel()
+    const step = this.session.gridLength
+    let width = model.width + widthDirection * step
+    if (width < MIN_EDITOR_DIMENSION || width > MAX_EDITOR_WIDTH) {
+      width = model.width
+    }
+    let height = model.height + heightDirection * step
+    if (height < MIN_EDITOR_DIMENSION || height > MAX_EDITOR_HEIGHT) {
+      height = model.height
+    }
+    if (width === model.width && height === model.height) {
+      return
+    }
+    this.resizeBoard(width, height)
+  }
+
+  /** Rebuilds the model at `width` x `height`, preserving the overlap. */
+  private resizeBoard(width: number, height: number): void {
     const model = this.session.requireModel()
     const colors = [...model.colors]
     const points: number[][] = []
     const marks: boolean[] = []
     const state = model.toState()
-    for (let j = 0; j < value; j++) {
+    for (let j = 0; j < height; j++) {
       const row: number[] = []
-      for (let i = 0; i < value; i++) {
+      for (let i = 0; i < width; i++) {
         const inside = i < model.width && j < model.height
         row.push(inside ? model.getCell({ i, j }) : 0)
         marks.push(inside ? (state.marks[j * model.width + i] ?? false) : false)
@@ -314,9 +414,9 @@ export class Editor {
     const resized = createModel({
       colors,
       settings: {
-        width: value,
-        height: value,
-        gridLength: value,
+        width,
+        height,
+        gridLength: this.session.gridLength,
         horizontalNumbersLength: 1,
         verticalNumbersLength: 1,
       },
@@ -327,21 +427,44 @@ export class Editor {
     resized.loadState(
       createPuzzleState(
         points.flat().map((point) => toCellIndex(point, colors.length)),
-        value,
-        value,
+        width,
+        height,
         marks,
       ),
     )
-    this.session.gridLength = value
-    // Same canvas, new geometry: setGridLength redraws, it never
+    // Same canvas, new geometry: resizing redraws, it never
     // recreates nodes or pre-allocates a maximum grid (Task 5.1).
-    this.renderer?.setModel(resized, value)
+    this.renderer?.setModel(resized, this.session.gridLength)
     if (this.container.clientWidth <= 0) {
       // Natural sizing follows the new grid size.
       this.baseWidth = 0
     }
     this.session.replaceModel(resized)
     this.resizeRenderer()
+    this.refreshControls()
+    this.notifyChange()
+  }
+
+  /**
+   * Clears the drawing back to the background color (Task 5.2).
+   * One history entry, so undo brings the drawing back; clearing
+   * an already blank board is a no-op with no notification.
+   */
+  clear(): void {
+    const model = this.session.requireModel()
+    const state = model.toState()
+    if (state.cells.every((cell) => cell === 0)) {
+      return
+    }
+    model.loadState(
+      createPuzzleState(
+        state.cells.map(() => toCellIndex(0, model.colors.length)),
+        model.width,
+        model.height,
+      ),
+    )
+    this.session.renderer.draw(null)
+    this.session.recordState()
     this.notifyChange()
   }
 
@@ -357,6 +480,10 @@ export class Editor {
     this.session.selectedColor = toCellIndex(list.length > 1 ? 1 : 0, list.length)
     this.session.markMode = false
     this.session.renderer.draw(null)
+    if (this.renderer !== null) {
+      // Rebuild palette + controls in order for the new colors.
+      this.attachControls(this.renderer)
+    }
     this.refreshCursor()
     this.notifyChange()
   }

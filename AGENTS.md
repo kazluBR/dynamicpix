@@ -117,6 +117,7 @@ src/
     zoom-controls.ts       # HTML zoom buttons (canvas scale)
     pencil-cursor.ts       # v1 pencil cursor filled with the selected color
     editor-renderer.ts     # editor drawing
+    editor-controls.ts     # HTML editor size arrows + clear buttons
   input/                   # input — translates events into domain commands
     pointer.ts             # InputHandler contract + pure pointer translation (no listeners)
     pointer-handler.ts     # Pointer Events (mouse, touch, pen)

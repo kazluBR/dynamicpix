@@ -1,4 +1,4 @@
-// E2E harness page (Tasks 4.2-4.5 and 5.1): exposes the Nonogram
+// E2E harness page (Tasks 4.2-4.5, 5.1 and 5.2): exposes the Nonogram
 // and Editor facades and a deterministic puzzle generator on
 // `window` so Playwright can drive the real Canvas renderers in a
 // real browser. Test-only code; it is never part of the published
@@ -43,6 +43,10 @@ interface Harness {
   cellPixel(i: number, j: number): number[]
   createEditor(size: number): void
   editorSetGridLength(value: number): void
+  editorSetPalette(colors: string[]): void
+  editorClear(): void
+  editorUndo(): void
+  loadPuzzleJson(json: PuzzleJson): void
   editorState(): PuzzleState
   editorJson(): PuzzleJson
   editorChanges(): number
@@ -100,7 +104,6 @@ const container2 = requireElement('board2')
 const editorContainer = requireElement('editor')
 
 let editor: Editor | null = null
-let editorSize = 0
 let editorChangeCount = 0
 let game: Nonogram | null = null
 let second: Nonogram | null = null
@@ -327,7 +330,6 @@ const harness: Harness = {
   createEditor(size) {
     editor?.destroy()
     editorChangeCount = 0
-    editorSize = size
     editor = new Editor({
       container: editorContainer,
       onChange: (): void => {
@@ -338,7 +340,21 @@ const harness: Harness = {
   },
   editorSetGridLength(value) {
     requireEditor().setGridLength(value)
-    editorSize = value
+  },
+  editorSetPalette(colors) {
+    requireEditor().setPalette(colors)
+  },
+  editorClear() {
+    requireEditor().clear()
+  },
+  editorUndo() {
+    requireEditor().undo()
+  },
+  loadPuzzleJson(json) {
+    game?.destroy()
+    puzzle = json
+    game = new Nonogram({ container })
+    game.init(json)
   },
   editorState() {
     return requireEditor().getState()
@@ -363,7 +379,7 @@ const harness: Harness = {
     }
   },
   editorCellCenter(i, j) {
-    const cell = editorCanvas().clientWidth / editorSize
+    const cell = editorCanvas().clientWidth / requireEditor().getState().width
     return { x: (i + 0.5) * cell, y: (j + 0.5) * cell }
   },
   editorCellPixel(i, j) {
