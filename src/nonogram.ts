@@ -31,6 +31,7 @@ import { toCellIndex } from './core/parse.js'
 import type { CellIndex, Move, PuzzleJson, PuzzleState, ValidationReport } from './core/types.js'
 import { validateAll } from './core/validate.js'
 import { FacadeSession } from './facade-session.js'
+import { KeyboardHandler } from './input/keyboard.js'
 import { LocalGesture } from './input/local-gesture.js'
 import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
@@ -83,6 +84,7 @@ export class Nonogram {
   private readonly cursor: NonogramCursor | undefined
   private renderer: NonogramRenderer | null = null
   private pointerHandler: PointerHandler | null = null
+  private keyboardHandler: KeyboardHandler | null = null
   private palette: ColorPalette | null = null
   private zoomControls: ZoomControls | null = null
   /**
@@ -178,11 +180,16 @@ export class Nonogram {
       onBatchEnd: (): void => this.drawDirtyBands(),
       onGestureEnd: (): void => this.finishLocalGesture(),
       onGestureCancel: (): void => this.cancelLocalGesture(),
-      onHover: (cell): void => renderer.setHighlight(cell),
+      onHover: (cell): void => {
+        renderer.setHighlight(cell)
+        renderer.setKeyboardFocus(null)
+        this.keyboardHandler?.syncFocus(cell)
+      },
       onCycleColor: (direction): void => this.cycleSelectedColor(direction),
     })
     this.pointerHandler = handler
     handler.attach(canvas)
+    this.attachKeyboard(renderer, puzzle)
     this.palette = ColorPalette.create(this.container, canvas, puzzle.colors, (index): void =>
       this.selectColor(index),
     )
@@ -195,10 +202,77 @@ export class Nonogram {
     this.zoomControls.refresh(this.session.zoom)
   }
 
-  /** Detaches pointer input and removes palette/zoom controls. */
+  /**
+   * Wires keyboard input (Task 6.2): arrows move the cell focus
+   * (highlight, calculated values and focus ring follow), holding
+   * Space/Enter paints and holding X marks — preview while held,
+   * arrows extend it, release commits through the same gesture
+   * path as a pointer drag — C / Shift+C cycles the color,
+   * Ctrl+Z undoes
+   * and Ctrl+Shift+Z / Ctrl+Y redoes. Keys only act while focus
+   * is inside this instance's container.
+   */
+  private attachKeyboard(renderer: NonogramRenderer, puzzle: PuzzleJson): void {
+    const canvas = renderer.getCanvas()
+    if (canvas === null) {
+      return
+    }
+    const keyboard = new KeyboardHandler({
+      dimensions: (): { columns: number; rows: number } => ({
+        columns: puzzle.settings.width,
+        rows: puzzle.settings.height,
+      }),
+      isEnabled: (): boolean => !this.session.requireModel().isFrozen && !this.wasValid,
+      onFocusChange: (cell): void => {
+        renderer.setHighlight(cell)
+        renderer.setKeyboardFocus(cell)
+      },
+      onGestureStart: (kind, cell): boolean => this.startKeyboardGesture(kind, cell),
+      onGestureMove: (cell): void => this.moveKeyboardGesture(cell),
+      onGestureEnd: (): void => this.finishLocalGesture(),
+      onGestureCancel: (): void => this.cancelLocalGesture(),
+      onUndo: (): void => this.undo(),
+      onRedo: (): void => this.redo(),
+      onCycleColor: (direction): void => this.cycleSelectedColor(direction),
+    })
+    this.keyboardHandler = keyboard
+    keyboard.attach(this.container, canvas)
+  }
+
+  /**
+   * Starts a held keyboard paint/mark gesture: the preview shows
+   * exactly as with the mouse button held, and only the key
+   * release commits (Task 6.2 usability follow-up). Returns
+   * false mid-pointer-drag or on a frozen/solved board, so the
+   * key owns no gesture.
+   */
+  private startKeyboardGesture(kind: 'paint' | 'mark', cell: { i: number; j: number }): boolean {
+    if (this.gesture !== null) {
+      return false
+    }
+    this.applyLocalCommand({ kind, cell, color: this.session.selectedColor })
+    if (this.gesture === null) {
+      return false
+    }
+    this.drawDirtyBands()
+    return true
+  }
+
+  /** Extends the held keyboard gesture preview to the focused cell. */
+  private moveKeyboardGesture(cell: { i: number; j: number }): void {
+    if (this.gesture === null) {
+      return
+    }
+    this.applyLocalCommand({ kind: 'drag', cell, color: this.session.selectedColor })
+    this.drawDirtyBands()
+  }
+
+  /** Detaches pointer/keyboard input and removes palette/zoom controls. */
   private detachInput(): void {
     this.pointerHandler?.detach()
     this.pointerHandler = null
+    this.keyboardHandler?.detach()
+    this.keyboardHandler = null
     this.palette?.destroy()
     this.palette = null
     this.zoomControls?.destroy()
@@ -303,10 +377,16 @@ export class Nonogram {
    */
   private finishLocalGesture(): void {
     const gesture = this.gesture
-    this.gesture = null
     if (gesture === null) {
       return
     }
+    if (this.session.requireModel().isFrozen || this.wasValid) {
+      // Frozen (or solved) mid-gesture: discard the preview
+      // instead of committing, like a canceled drag.
+      this.cancelLocalGesture()
+      return
+    }
+    this.gesture = null
     const bands = gesture.previewBands()
     const moves = gesture.commit(this.session.requireModel(), this.session.selectedColor)
     this.renderer?.setPreview([])

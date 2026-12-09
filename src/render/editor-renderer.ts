@@ -47,7 +47,6 @@ export interface EditorRendererOptions {
 export class EditorRenderer extends CanvasRenderer {
   private model: PuzzleModel
   private gridStep: number
-  private highlight: CellPosition | null = null
   private readonly preview = new Map<string, PreviewSquare>()
 
   constructor(options: EditorRendererOptions) {
@@ -84,6 +83,7 @@ export class EditorRenderer extends CanvasRenderer {
     this.gridStep = gridStep
     this.preview.clear()
     this.highlight = null
+    this.keyboardFocus = null
     this.setBoardSize(model.width, model.height)
   }
 
@@ -96,11 +96,6 @@ export class EditorRenderer extends CanvasRenderer {
     this.gridStep = gridStep
   }
 
-  /** The cell under the pointer, or null. Exposed for tests/debug. */
-  getHighlight(): CellPosition | null {
-    return this.highlight
-  }
-
   /**
    * The calculated values currently drawn under the pointer, or
    * null when the pointer is off the board. Exposed for
@@ -108,24 +103,6 @@ export class EditorRenderer extends CanvasRenderer {
    */
   getCalculatedValues(): CalculatedValues | null {
     return this.currentCalculatedValues(this.model, this.highlight, this.preview)
-  }
-
-  /**
-   * Moves the row/column highlight, repainting only the bands the
-   * old and new highlights touch.
-   */
-  setHighlight(cell: CellPosition | null): void {
-    const previous = this.highlight
-    if (previous?.i === cell?.i && previous?.j === cell?.j) {
-      return
-    }
-    this.highlight = cell
-    if (previous !== null) {
-      this.drawBands(previous)
-    }
-    if (cell !== null) {
-      this.drawBands(cell)
-    }
   }
 
   /**
@@ -153,6 +130,10 @@ export class EditorRenderer extends CanvasRenderer {
     this.paintCalculatedValues(ctx, this.model, this.highlight, this.preview)
   }
 
+  protected paintOverlay(ctx: CanvasRenderingContext2D): void {
+    this.paintKeyboardFocus(ctx)
+  }
+
   protected paintCell(
     ctx: CanvasRenderingContext2D,
     i: number,
@@ -172,11 +153,5 @@ export class EditorRenderer extends CanvasRenderer {
       preview?.color ?? this.model.getCell(position),
       preview?.marked ?? this.model.isMarked(position),
     )
-  }
-
-  /** Repaints the full row and column bands through a cell. */
-  private drawBands(cell: CellPosition): void {
-    this.draw({ x: 0, y: cell.j, width: this.columns + this.trailingColumns, height: 1 })
-    this.draw({ x: cell.i, y: 0, width: 1, height: this.rows + this.trailingRows })
   }
 }

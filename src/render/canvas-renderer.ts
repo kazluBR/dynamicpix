@@ -150,6 +150,13 @@ export abstract class CanvasRenderer implements Renderer {
   protected cssHeight = 0
   protected dpr = 1
   protected cellSize = 0
+  // Row/column highlight cell: the pointer hover, or the keyboard
+  // focus while navigating by keyboard (Task 6.2). The calculated
+  // values follow it either way.
+  protected highlight: CellPosition | null = null
+  // Keyboard-focused cell, drawn with a ring over the board
+  // (Task 6.2); null while the pointer owns the highlight.
+  protected keyboardFocus: CellPosition | null = null
   private destroyed = false
   // Single preallocated region reused for full redraws instead of
   // allocating a DirtyRegion per frame (runtime-7.1).
@@ -275,6 +282,81 @@ export abstract class CanvasRenderer implements Renderer {
   }
 
   /**
+   * Paints over the board cells, still clipped to the dirty
+   * region: the keyboard focus ring (Task 6.2), which the cell
+   * inset fill would otherwise cover. Default: no-op.
+   */
+  protected paintOverlay(_ctx: CanvasRenderingContext2D): void {
+    // Intentionally empty in the base class.
+    void _ctx
+  }
+
+  /** The highlighted cell (hover or keyboard focus), or null. */
+  getHighlight(): CellPosition | null {
+    return this.highlight
+  }
+
+  /** The keyboard-focused cell, or null. Exposed for tests/debug. */
+  getKeyboardFocus(): CellPosition | null {
+    return this.keyboardFocus
+  }
+
+  /**
+   * Moves the row/column highlight, repainting only the bands the
+   * old and new highlights touch (clue area included). Shared by
+   * both board renderers (extracted in Task 6.2).
+   */
+  setHighlight(cell: CellPosition | null): void {
+    const previous = this.highlight
+    if (previous?.i === cell?.i && previous?.j === cell?.j) {
+      return
+    }
+    this.highlight = cell
+    if (previous !== null) {
+      this.drawBands(previous)
+    }
+    if (cell !== null) {
+      this.drawBands(cell)
+    }
+  }
+
+  /**
+   * Moves the keyboard focus ring (Task 6.2), repainting only the
+   * bands the old and new focus cells touch. The facade also
+   * forwards the cell to `setHighlight`, so the row/column rules
+   * and calculated values follow the keyboard like the mouse.
+   */
+  setKeyboardFocus(cell: CellPosition | null): void {
+    const previous = this.keyboardFocus
+    if (previous?.i === cell?.i && previous?.j === cell?.j) {
+      return
+    }
+    this.keyboardFocus = cell
+    if (previous !== null) {
+      this.drawBands(previous)
+    }
+    if (cell !== null) {
+      this.drawBands(cell)
+    }
+  }
+
+  /** Repaints the full row and column bands through a cell. */
+  protected drawBands(cell: CellPosition): void {
+    this.draw({
+      x: -this.offsetColumns,
+      y: cell.j,
+      width: this.offsetColumns + this.columns + this.trailingColumns,
+      height: 1,
+    })
+    this.draw({
+      x: cell.i,
+      y: -this.offsetRows,
+      width: 1,
+      height: this.offsetRows + this.rows + this.trailingRows,
+    })
+  }
+
+  /**
    * Changes the board dimensions in place (editor `setGridLength`,
    * Task 5.1): the same canvas keeps drawing, only the geometry and
    * the full-redraw region move. The caller resizes/redraws.
@@ -357,6 +439,27 @@ export abstract class CanvasRenderer implements Renderer {
       ctx.lineTo(totalWidth, lineY)
       ctx.stroke()
     }
+  }
+
+  /**
+   * Keyboard focus ring (Task 6.2): a double outline inside the
+   * focused cell — dark outside, light inside — so it stays
+   * visible on painted and empty cells alike. Drawn from the
+   * overlay pass, over the cell fill.
+   */
+  protected paintKeyboardFocus(ctx: CanvasRenderingContext2D): void {
+    const cell = this.keyboardFocus
+    if (cell === null) {
+      return
+    }
+    const size = this.cellSize
+    const x = (this.offsetColumns + cell.i) * size
+    const y = (this.offsetRows + cell.j) * size
+    ctx.lineWidth = 2
+    ctx.strokeStyle = '#000000'
+    ctx.strokeRect(x + 1, y + 1, size - 2, size - 2)
+    ctx.strokeStyle = '#ffffff'
+    ctx.strokeRect(x + 3, y + 3, size - 6, size - 6)
   }
 
   /**
@@ -489,6 +592,7 @@ export abstract class CanvasRenderer implements Renderer {
         }
       }
     }
+    this.paintOverlay(ctx)
     ctx.restore()
   }
 
