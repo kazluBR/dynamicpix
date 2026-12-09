@@ -16,7 +16,9 @@
 // multi-color puzzles, and since Task 4.4 HTML zoom controls scale
 // the canvas (`setZoom`, with `maximize`/`minimize` as deprecated
 // wrappers), so the game is playable with mouse, touch
-// and pen. In DOM-free environments the recording stub stays,
+// and pen. Task 4.5 restored three v1 interaction behaviors: drag
+// preview that only commits on release, the pencil cursor filled
+// with the selected color, and middle-button color cycling. In DOM-free environments the recording stub stays,
 // keeping the facade usable and testable without a browser.
 // Locally originated moves are reported through `emitMove`
 // (the preserved `receiveMove` event plus `onMove`); moves applied
@@ -34,10 +36,24 @@ import type { InputCommand, PointerGridGeometry } from './input/pointer.js'
 import { PointerHandler } from './input/pointer-handler.js'
 import { ColorPalette } from './render/color-palette.js'
 import { NonogramRenderer } from './render/nonogram-renderer.js'
+import { pencilCursor } from './render/pencil-cursor.js'
 import { ZoomControls, ZOOM_STEP } from './render/zoom-controls.js'
+
+/**
+ * Custom board cursor (Task 4.5). A string is used as the complete
+ * CSS `cursor` value (for example `'crosshair'` or
+ * `'url("/cursor.png") 0 32, pointer'`). A function receives the
+ * selected palette color as a CSS string and returns the complete
+ * CSS `cursor` value; it runs on init and on every color change.
+ * Without this option the board shows the v1 pencil cursor filled
+ * with the selected color.
+ */
+export type NonogramCursor = string | ((selectedColor: string) => string)
 
 export interface NonogramOptions {
   readonly container: HTMLElement
+  /** Custom board cursor; defaults to the v1 pencil (see above). */
+  readonly cursor?: NonogramCursor
   /** Called when the board transitions into the solved state. Replaces the v1 `alert('Puzzle Finished!')`. */
   readonly onFinish?: () => void
   /** Called with every locally originated move, with the preserved `receiveMove` payload. */
@@ -61,6 +77,7 @@ export class Nonogram {
   private readonly onMove: ((move: Move) => void) | undefined
   private readonly container: HTMLElement
   private readonly showErrorsImmediately: boolean
+  private readonly cursor: NonogramCursor | undefined
   private renderer: NonogramRenderer | null = null
   private pointerHandler: PointerHandler | null = null
   private palette: ColorPalette | null = null
@@ -81,6 +98,7 @@ export class Nonogram {
     this.onMove = options.onMove
     this.container = options.container
     this.showErrorsImmediately = options.showErrorsImmediately ?? false
+    this.cursor = options.cursor
   }
 
   /**
@@ -122,15 +140,16 @@ export class Nonogram {
     this.baseWidth = 0
     this.session.setRenderer(renderer)
     this.resizeRenderer()
+    this.refreshCursor()
     this.attachInput(renderer, puzzle)
   }
 
   /**
    * Wires pointer input and the color palette to the renderer's
-   * canvas. Color switching (Task 4.3 decision): an HTML palette of
-   * buttons for multi-color puzzles — the v1 palette, as real
-   * buttons — plus the `C` / `Shift+C` keys handled by
-   * `PointerHandler`. The middle button is never used.
+   * canvas. Color switching: an HTML palette of buttons for
+   * multi-color puzzles — the v1 palette, as real buttons — plus
+   * the `C` / `Shift+C` keys and, restored in Task 4.5, the
+   * middle button, all handled by `PointerHandler`.
    */
   private attachInput(renderer: NonogramRenderer, puzzle: PuzzleJson): void {
     const canvas = renderer.getCanvas()
@@ -153,6 +172,7 @@ export class Nonogram {
       onCommand: (command): void => this.applyLocalCommand(command),
       onBatchEnd: (): void => this.drawDirtyBands(),
       onGestureEnd: (): void => this.finishLocalGesture(),
+      onGestureCancel: (): void => this.cancelLocalGesture(),
       onHover: (cell): void => renderer.setHighlight(cell),
       onCycleColor: (direction): void => this.cycleSelectedColor(direction),
     })
@@ -189,9 +209,30 @@ export class Nonogram {
     this.session.selectedColor = toCellIndex(index, puzzle.colors.length)
     this.session.markMode = false
     this.palette?.refresh(this.session.selectedColor)
+    this.refreshCursor()
   }
 
-  /** Cycles the selected paint color (`C` / `Shift+C`, Task 4.3). */
+  /**
+   * Applies the board cursor for the selected color: the host's
+   * custom cursor when given, else the v1 pencil filled with the
+   * selected color (Task 4.5).
+   */
+  private refreshCursor(): void {
+    const puzzle = this.puzzle
+    if (this.renderer === null || puzzle === null) {
+      return
+    }
+    const selected = puzzle.colors[this.session.selectedColor] ?? '#000000'
+    const cursor =
+      this.cursor === undefined
+        ? pencilCursor(selected)
+        : typeof this.cursor === 'string'
+          ? this.cursor
+          : this.cursor(selected)
+    this.renderer.setCursor(cursor)
+  }
+
+  /** Cycles the selected paint color (`C` / `Shift+C` and middle button). */
   private cycleSelectedColor(direction: 1 | -1): void {
     const puzzle = this.puzzle
     if (puzzle === null || puzzle.colors.length <= 2) {
@@ -204,9 +245,10 @@ export class Nonogram {
   }
 
   /**
-   * Applies one translated pointer command inside the current local
-   * gesture (created on the first command of a drag). Frozen or
-   * already-solved boards ignore painting input, as in v1.
+   * Applies one translated pointer command to the current drag
+   * preview (created on the first command of a drag). The model is
+   * not changed until release (Task 4.5). Frozen or already-solved
+   * boards ignore painting input, as in v1.
    */
   private applyLocalCommand(command: InputCommand): void {
     const model = this.session.requireModel()
@@ -217,14 +259,23 @@ export class Nonogram {
     this.gesture.apply(command, model)
   }
 
-  /** Redraws the row/column bands touched since the last batch. */
+  /** Shows the current preview and redraws the bands it touched. */
   private drawDirtyBands(): void {
-    const puzzle = this.puzzle
     const gesture = this.gesture
-    if (puzzle === null || gesture === null) {
+    if (gesture === null) {
       return
     }
+    this.renderer?.setPreview(gesture.previewSquares())
     const { rows, columns } = gesture.consumeDirty()
+    this.drawBands(rows, columns)
+  }
+
+  /** Redraws full row/column bands, clue lines included. */
+  private drawBands(rows: readonly number[], columns: readonly number[]): void {
+    const puzzle = this.puzzle
+    if (puzzle === null) {
+      return
+    }
     const offsetColumns = puzzle.settings.horizontalNumbersLength
     const offsetRows = puzzle.settings.verticalNumbersLength
     for (const j of rows) {
@@ -246,9 +297,10 @@ export class Nonogram {
   }
 
   /**
-   * Ends a local drag: one history entry for the whole gesture, the
-   * move emission and the finish check. A gesture that changed both
-   * layers emits one move per layer (see `LocalGesture.moves`).
+   * Commits a released drag: the final preview lands on the model
+   * as one history entry, then move emission and the finish check.
+   * A gesture that changed both layers emits one move per layer
+   * (see `LocalGesture.commit`).
    */
   private finishLocalGesture(): void {
     const gesture = this.gesture
@@ -256,15 +308,37 @@ export class Nonogram {
     if (gesture === null) {
       return
     }
-    const moves = gesture.moves(this.session.selectedColor)
+    const bands = gesture.previewBands()
+    const moves = gesture.commit(this.session.requireModel(), this.session.selectedColor)
+    this.renderer?.setPreview([])
     if (moves.length === 0) {
+      this.drawBands(bands.rows, bands.columns)
       return
     }
     this.session.recordState()
     for (const move of moves) {
       this.emitMove(move)
     }
+    // Committed bands repaint so validation fade and error crosses
+    // reflect the landed board, not the preview.
+    this.drawBands(bands.rows, bands.columns)
     this.notifyIfFinished()
+  }
+
+  /**
+   * Discards a canceled drag preview (`pointercancel`, lost
+   * capture, detach): the model was never touched, so clearing the
+   * overlay and repainting its bands restores the board.
+   */
+  private cancelLocalGesture(): void {
+    const gesture = this.gesture
+    this.gesture = null
+    if (gesture === null) {
+      return
+    }
+    const bands = gesture.previewBands()
+    this.renderer?.setPreview([])
+    this.drawBands(bands.rows, bands.columns)
   }
 
   /**

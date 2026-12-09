@@ -1,4 +1,4 @@
-// E2E harness page (Tasks 4.2-4.4): exposes the Nonogram facade and a
+// E2E harness page (Tasks 4.2-4.5): exposes the Nonogram facade and a
 // deterministic puzzle generator on `window` so Playwright can drive
 // the real Canvas renderer in a real browser. Test-only code; it is
 // never part of the published library.
@@ -10,6 +10,8 @@ import marioFixtureText from '../fixtures/mario.json?raw'
 
 interface Harness {
   create(size: number, showErrorsImmediately?: boolean): void
+  createWithCursor(cursor: string): void
+  cursorStyle(): string
   createSecond(size: number): void
   loadMario(): void
   paint(i: number, j: number): void
@@ -135,6 +137,17 @@ const harness: Harness = {
       },
     })
     game.init(puzzle)
+  },
+  createWithCursor(cursor) {
+    game?.destroy()
+    received.length = 0
+    finishes = 0
+    puzzle = generatedPuzzle(20)
+    game = new Nonogram({ container, cursor })
+    game.init(puzzle)
+  },
+  cursorStyle() {
+    return canvas().style.cursor
   },
   createSecond(size) {
     second?.destroy()

@@ -1,6 +1,8 @@
-// Tests for the local drag transaction (Task 4.3): v1 toggle
-// semantics, one operation per drag, dirty bands and the move(s)
-// emitted at gesture end.
+// Tests for the local drag preview transaction (Tasks 4.3 and
+// 4.5): the model stays untouched until commit, backtracking
+// shrinks the straight preview segment, diagonal endpoints preview
+// only the origin, v1 toggle semantics, dirty bands and the move(s)
+// emitted at commit.
 import { describe, expect, it } from 'vitest'
 import { createModel } from '../../src/core/model.js'
 import type { PuzzleModel } from '../../src/core/model.js'
@@ -39,18 +41,21 @@ function command(
   return { kind, cell: { i, j }, color }
 }
 
-describe('LocalGesture', () => {
-  it('paints a drag as one PAINT move and reports dirty bands once', () => {
+describe('LocalGesture preview', () => {
+  it('previews a drag without touching the model, then commits one PAINT move', () => {
     const m = model()
     const gesture = new LocalGesture()
     gesture.apply(command('paint', 0, 0), m)
-    gesture.apply(command('drag', 1, 0), m)
-    gesture.apply(command('drag', 1, 0), m)
     gesture.apply(command('drag', 2, 0), m)
-    expect(m.toState().cells).toEqual([1, 1, 1, 0, 0, 0])
+    // Preview only: the model (and therefore getState) is unchanged.
+    expect(m.toState().cells).toEqual([0, 0, 0, 0, 0, 0])
+    expect(gesture.previewSquares().map((square) => square.i)).toEqual([0, 1, 2])
     expect(gesture.consumeDirty()).toEqual({ rows: [0], columns: [0, 1, 2] })
     expect(gesture.consumeDirty()).toEqual({ rows: [], columns: [] })
-    expect(gesture.moves(toCellIndex(1, 3))).toEqual([
+
+    const moves = gesture.commit(m, toCellIndex(1, 3))
+    expect(m.toState().cells).toEqual([1, 1, 1, 0, 0, 0])
+    expect(moves).toEqual([
       {
         action: 'PAINT',
         color: 1,
@@ -63,15 +68,48 @@ describe('LocalGesture', () => {
     ])
   })
 
+  it('backtracking shrinks the preview and dirties the abandoned cells', () => {
+    const m = model()
+    const gesture = new LocalGesture()
+    gesture.apply(command('paint', 0, 0), m)
+    gesture.apply(command('drag', 2, 0), m)
+    gesture.consumeDirty()
+    gesture.apply(command('drag', 1, 0), m)
+    expect(gesture.previewSquares().map((square) => square.i)).toEqual([0, 1])
+    // Cell 2 must repaint from the model, so it is dirty again.
+    expect(gesture.consumeDirty()).toEqual({ rows: [0], columns: [0, 1, 2] })
+    const moves = gesture.commit(m, toCellIndex(1, 3))
+    expect(m.toState().cells).toEqual([1, 1, 0, 0, 0, 0])
+    expect(moves[0]?.squares.map((square) => square.i)).toEqual([0, 1])
+  })
+
+  it('a diagonal endpoint previews only the origin, like v1', () => {
+    const m = model()
+    const gesture = new LocalGesture()
+    gesture.apply(command('paint', 0, 0), m)
+    gesture.apply(command('drag', 2, 1), m)
+    expect(gesture.previewSquares().map((square) => [square.i, square.j])).toEqual([[0, 0]])
+    // Returning to the origin column resumes the vertical segment.
+    gesture.apply(command('drag', 0, 1), m)
+    expect(gesture.previewSquares().map((square) => [square.i, square.j])).toEqual([
+      [0, 0],
+      [0, 1],
+    ])
+    expect(m.toState().cells).toEqual([0, 0, 0, 0, 0, 0])
+  })
+
   it('painting the selected color again erases (v1 toggle)', () => {
     const m = model()
     m.paint({ i: 0, j: 0 }, toCellIndex(1, 3))
     const gesture = new LocalGesture()
     gesture.apply(command('paint', 0, 0), m)
     gesture.apply(command('drag', 1, 0), m)
+    // Still preview: nothing erased yet.
+    expect(m.getCell({ i: 0, j: 0 })).toBe(1)
+    const moves = gesture.commit(m, toCellIndex(1, 3))
     expect(m.getCell({ i: 0, j: 0 })).toBe(0)
-    // The drag erases along the path; the blank cell is no change.
-    expect(gesture.moves(toCellIndex(1, 3))).toEqual([
+    // The drag erases along the segment; the blank cell is no change.
+    expect(moves).toEqual([
       { action: 'PAINT', color: 0, squares: [{ i: 0, j: 0, previousColor: 1 }] },
     ])
   })
@@ -81,9 +119,12 @@ describe('LocalGesture', () => {
     m.mark({ i: 0, j: 0 })
     const gesture = new LocalGesture()
     gesture.apply(command('paint', 0, 0), m)
+    expect(gesture.previewSquares()).toEqual([{ i: 0, j: 0, color: 1, marked: false }])
+    expect(m.isMarked({ i: 0, j: 0 })).toBe(true)
+    const moves = gesture.commit(m, toCellIndex(1, 3))
     expect(m.getCell({ i: 0, j: 0 })).toBe(1)
     expect(m.isMarked({ i: 0, j: 0 })).toBe(false)
-    expect(gesture.moves(toCellIndex(1, 3)).map((move) => move.action)).toEqual(['PAINT', 'UNMARK'])
+    expect(moves.map((move) => move.action)).toEqual(['PAINT', 'UNMARK'])
   })
 
   it('marking a painted cell clears the paint; marking again unmarks', () => {
@@ -91,26 +132,39 @@ describe('LocalGesture', () => {
     m.paint({ i: 0, j: 0 }, toCellIndex(2, 3))
     const gesture = new LocalGesture()
     gesture.apply(command('mark', 0, 0), m)
+    expect(m.getCell({ i: 0, j: 0 })).toBe(2)
+    const moves = gesture.commit(m, toCellIndex(1, 3))
     expect(m.getCell({ i: 0, j: 0 })).toBe(0)
     expect(m.isMarked({ i: 0, j: 0 })).toBe(true)
-    expect(gesture.moves(toCellIndex(1, 3))).toEqual([
+    expect(moves).toEqual([
       { action: 'PAINT', color: 0, squares: [{ i: 0, j: 0, previousColor: 2 }] },
       { action: 'MARK', color: 0, squares: [{ i: 0, j: 0, previousColor: 2 }] },
     ])
 
     const unmark = new LocalGesture()
     unmark.apply(command('mark', 0, 0), m)
-    expect(m.isMarked({ i: 0, j: 0 })).toBe(false)
-    expect(unmark.moves(toCellIndex(1, 3))).toEqual([
+    expect(unmark.commit(m, toCellIndex(1, 3))).toEqual([
       { action: 'UNMARK', color: 1, squares: [{ i: 0, j: 0, previousColor: 0 }] },
     ])
+    expect(m.isMarked({ i: 0, j: 0 })).toBe(false)
+  })
+
+  it('a discarded preview leaves the model untouched (cancel)', () => {
+    const m = model()
+    const gesture = new LocalGesture()
+    gesture.apply(command('paint', 0, 0), m)
+    gesture.apply(command('drag', 2, 0), m)
+    // Cancel = drop the gesture without commit.
+    expect(m.toState().cells).toEqual([0, 0, 0, 0, 0, 0])
+    expect(gesture.previewBands()).toEqual({ rows: [0], columns: [0, 1, 2] })
   })
 
   it('a no-change gesture emits no moves', () => {
     const m = model()
     const gesture = new LocalGesture()
     gesture.apply(command('unmark', 0, 0), m)
-    expect(gesture.moves(toCellIndex(1, 3))).toEqual([])
+    expect(gesture.previewSquares()).toEqual([])
+    expect(gesture.commit(m, toCellIndex(1, 3))).toEqual([])
     expect(new LocalGesture().moves(toCellIndex(1, 3))).toEqual([])
   })
 })

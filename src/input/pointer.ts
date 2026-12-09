@@ -168,8 +168,8 @@ function commandKindForDown(
       return 'unmark'
     default:
       // Middle (1), back (3), forward (4) and anything else produce
-      // no command: color switching is palette/keyboard driven in v2,
-      // never the middle button as in v1.
+      // no painting command. The middle button cycles the selected
+      // color in the concrete handler (Task 4.5), never here.
       return null
   }
 }
