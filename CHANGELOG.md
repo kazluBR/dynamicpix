@@ -220,6 +220,32 @@ the editor is at 1.2.3.
   in 16 files, build and the `bench` / `bench:canvas` smoke
   tests all green. Phase 3 is complete; Phase 4 (Canvas
   nonogram renderer) is next.
+- Shared Canvas 2D renderer base (Task 4.1): new abstract
+  `CanvasRenderer` in `src/render/canvas-renderer.ts` implementing
+  the `Renderer` contract from Task 3.2 — one canvas per instance,
+  backing store scaled by device pixel ratio with the context
+  transformed so painting code works in CSS pixels, dirty-region
+  redraw that converts cell coordinates to pixels once and never
+  paints outside the region, `resize()` recomputing the cell size
+  (including an optional clue offset) with exactly one redraw,
+  O(1) `hitTest`, `ResizeObserver` wiring when a container is
+  given, and an idempotent `destroy()` that disconnects the
+  observer and removes the canvas. Cell appearance is left to
+  subclasses through the `paintCell` hook (nonogram in Task 4.2,
+  editor in Phase 5); the base holds no game logic. A `getState()`
+  geometry snapshot and an opt-in debug coordinate overlay are the
+  hooks prepared for Phase 6 accessibility. Hot path follows
+  runtime-7.1/7.2: no object spread in the draw loop, geometry
+  cached in locals, one preallocated full-board region reused.
+  Decisions: the class is abstract with a `paintCell` hook instead
+  of receiving a paint callback, so subclasses keep their state
+  typed; the canvas can be injected through options, which is the
+  seam the Node unit tests use with a fake recording context (no
+  DOM test environment added). Tests in
+  `tests/render/canvas-renderer.test.ts` cover resize at DPR 1
+  and 2, dirty-region painting counted by spy, `hitTest` at edges,
+  outside the grid and in the clue area, and idempotent
+  `destroy()`.
 
 ### Changed
 
