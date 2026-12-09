@@ -24,15 +24,18 @@ export class ColorPalette {
    * Builds the palette for `colors` (index 0 is the background and
    * gets no button) inside `container`, before `canvas`, reporting
    * selections through `onSelect`. Returns null when there is at
-   * most one paintable color.
+   * most one paintable color, unless `showSingleColor` is set —
+   * the editor (Task 5.2) always showed its palette squares in v1,
+   * even with a single paint color.
    */
   static create(
     container: HTMLElement,
     canvas: HTMLCanvasElement,
     colors: readonly string[],
     onSelect: (index: number) => void,
+    showSingleColor = false,
   ): ColorPalette | null {
-    if (colors.length <= 2 || typeof document === 'undefined') {
+    if (colors.length <= (showSingleColor ? 1 : 2) || typeof document === 'undefined') {
       return null
     }
     return new ColorPalette(container, canvas, colors, onSelect)
