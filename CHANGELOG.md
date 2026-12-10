@@ -835,6 +835,48 @@ the editor is at 1.2.3.
   This is a pipeline test, not the official 2.0.0 release, which
   still ships only from `master` with dist-tag `latest`.
 
+- Final documentation (Task 7.4): `README.md` rewritten in
+  English for the community — what the library is, npm and
+  CDN/jsDelivr installation (UMD `DynamicPix` global), playable
+  nonogram and editor quick starts with snippets checked against
+  the real API, responsive-container CSS, mouse/touch/keyboard
+  controls, the full public API (options including
+  `showLiveErrors` and `lockCorrectCells`, methods, `onMove` /
+  `receiveMove` / `makeMove` relaying, `onFinish`, state saving
+  with the v1 `parseState` / `serializeState` pair, TypeScript
+  surface), the unchanged puzzle JSON format, the repository
+  examples, the migration-guide link, and the accessibility
+  state of 2.0.0 (keyboard, visible focus and contrast in; ARIA
+  layer out, future undecided — nothing promised that is not
+  implemented and tested). The screenshots in `docs/`
+  (`nonogram_view.png`, `editor_view.png`) were recaptured from
+  the current v2 examples. The acceptance test was run for real:
+  following only the README in a clean directory, installing
+  `dynamicpix@next` from npm, importing it and playing the
+  quick-start puzzle. This entry stays under Unreleased; the
+  2.0.0 section is dated and closed by the official release
+  task (7.5). Follow-up on Task 7.3: the maintainer configured
+  the `NPM_TOKEN` secret, tagged `v2.0.0-rc.1` on
+  `development`, the pre-release workflow published it to npm
+  with dist-tag `next`, and the published package was validated
+  by installing `dynamicpix@next` in an external consumer
+  (ESM and CJS imports). Review follow-up (Task 7.4): the
+  editor's built-in Clear button was removed before the 2.0.0
+  release — its English label would be imposed on hosts in other
+  languages, while the color palette stays as strictly
+  necessary. The public `Editor.clear()` method is unchanged
+  (one history entry, undo restores, blank board is a no-op);
+  hosts wire their own control to it, as the editor example now
+  does. The editor screenshot was recaptured without the button,
+  tightly framed around palette, board and arrows. Same review:
+  the editor size arrows became inline SVG icons — one arrow
+  path rotated to the six directions, neutral gray via
+  `currentColor`, discreet transparent buttons with subtle
+  hover and visible keyboard focus — replacing both the v1
+  magenta glyphs and the heavy gray HTML buttons, keeping the
+  v1 spatial layout, descriptive `aria-label`s and the disabled
+  state at the size limits. No icon font, no new dependency.
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:

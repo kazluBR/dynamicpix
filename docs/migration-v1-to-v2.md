@@ -222,7 +222,8 @@ editor.init(blankPuzzle(10, 10, ['#ffffff', '#000000']))
 
 The first palette color is still the background color. New editor
 options are `onChange`, `cursor` and `maxHistory`; `clear()` is a
-new method (one history entry, undo restores the drawing).
+new method (one history entry, undo restores the drawing). The
+library ships no clear button — wire your own control to it.
 
 ## 3. Saved states
 
@@ -463,7 +464,7 @@ corrupting the board.
 
 - SVG is gone. Each instance renders one Canvas plus HTML
   controls (palette buttons, zoom buttons on the nonogram, size
-  arrows and clear on the editor) inside the container you pass.
+  arrows on the editor) inside the container you pass.
   CSS or scripts targeting v1 SVG structure, element IDs such as
   `#square_0.0`, or classes from the old examples will not match
   anything in v2. Style the container and wrapper instead.

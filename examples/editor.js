@@ -69,6 +69,9 @@ document.getElementById('puzzle-file').addEventListener('change', async (event) 
   event.target.value = ''
 })
 
+// The library ships no clear button (its label would be imposed
+// on hosts); the page wires its own to editor.clear().
+document.getElementById('clear').addEventListener('click', () => editor.clear())
 document.getElementById('undo').addEventListener('click', () => editor.undo())
 document.getElementById('redo').addEventListener('click', () => editor.redo())
 

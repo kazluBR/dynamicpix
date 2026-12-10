@@ -1,22 +1,29 @@
 // src/render/editor-controls.ts — HTML editor controls (Task 5.2).
 //
-// The v1 editor drew its size arrows as SVG text glyphs around the
-// board, with spatial meaning: height arrows below the grid
-// (decrease nearer the board, increase farther), width arrows to
-// the right of the grid (same near/far order), and the combined
-// arrows on the bottom-right diagonal. These are the same controls
-// in the same arrangement as real <button> elements (like the
-// palette and zoom controls of Phase 4), laid out in a grid around
-// the canvas: the canvas occupies the top-left cell, the width
-// arrows sit mid-height to its right, the height arrows centered
-// below it, and the combined arrows step down the corner diagonal
-// (Task 5.3 visual adjustment, after local testing found a top row
-// of arrows hard to read). The clear button the spec lists for the
-// editor sits between the palette and the board, outside the arrow
-// arrangement. Steps are `gridStep`, bounded by a minimum
-// dimension of 3 and the pre-allocated maximum of 125x50, as in v1.
-// The facade owns the resize/clear semantics; this class only
-// reports clicks and reflects which steps are currently possible.
+// The v1 editor drew its size arrows as magenta Unicode glyphs
+// around the board, with spatial meaning: height arrows below the
+// grid (decrease nearer the board, increase farther), width
+// arrows to the right of the grid (same near/far order), and the
+// combined arrows on the bottom-right diagonal. These are the
+// same controls in the same arrangement as real <button>
+// elements, laid out in a grid around the canvas: the canvas
+// occupies the top-left cell, the width arrows sit mid-height to
+// its right, the height arrows centered below it, and the
+// combined arrows step down the corner diagonal (Task 5.3 visual
+// adjustment, after local testing found a top row of arrows hard
+// to read). Since the Task 7.4 review the arrows are inline SVG
+// icons — one arrow path rotated to the six directions — in a
+// neutral gray (`currentColor`), on discreet transparent buttons
+// with a subtle hover: no magenta, no heavy button box, no icon
+// font or new dependency, and keyboard focus stays visible.
+// Steps are `gridStep`, bounded by a
+// minimum dimension of 3 and the pre-allocated maximum of
+// 125x50, as in v1. The facade owns the resize semantics; this
+// class only reports clicks and reflects which steps are
+// currently possible. There is no built-in clear button (removed
+// in the Task 7.4 review): its English label would be imposed on
+// hosts in other languages, so clearing stays the public
+// `Editor.clear()` method, wired to the host's own control.
 
 /** Smallest board dimension the size arrows allow (v1 `MIN_DIMENSION`). */
 export const MIN_EDITOR_DIMENSION = 3
@@ -28,7 +35,6 @@ export const MAX_EDITOR_HEIGHT = 50
 export interface EditorControlCallbacks {
   /** Resize by one `gridStep` step in each given direction (-1, 0 or 1). */
   readonly onResize: (widthDirection: -1 | 0 | 1, heightDirection: -1 | 0 | 1) => void
-  readonly onClear: () => void
 }
 
 interface SizeButton {
@@ -42,13 +48,12 @@ const BUTTON_SIZE = 40
 
 /**
  * The editor size arrows arranged around the board canvas in the
- * v1 spatial layout, plus the clear button above the board. Owns
- * its DOM elements and listeners; `destroy()` removes both and
- * returns the canvas to the container.
+ * v1 spatial layout. Owns its DOM elements and listeners;
+ * `destroy()` removes them and returns the canvas to the
+ * container.
  */
 export class EditorControls {
   private readonly element: HTMLElement
-  private readonly clearButton: HTMLButtonElement
   private readonly canvas: HTMLCanvasElement
   private readonly sizeButtons: SizeButton[] = []
   private readonly abort = new AbortController()
@@ -61,27 +66,54 @@ export class EditorControls {
     this.canvas = canvas
     const { signal } = this.abort
     const makeButton = (
-      label: string,
+      rotation: number,
       ariaLabel: string,
       onClick: () => void,
     ): HTMLButtonElement => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.textContent = label
       button.setAttribute('aria-label', ariaLabel)
-      button.style.minWidth = `${BUTTON_SIZE}px`
+      // One inline SVG arrow (shaft + head), rotated per direction.
+      // Neutral gray via currentColor; the button itself is
+      // transparent until hovered, so the arrows sit quietly
+      // around the board like the v1 glyphs did, without the
+      // magenta or the heavy box.
+      button.innerHTML =
+        `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" ` +
+        `style="display:block;transform:rotate(${rotation}deg)">` +
+        `<path d="M4 12h13M13 5l7 7-7 7" fill="none" stroke="currentColor" ` +
+        `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      button.style.width = `${BUTTON_SIZE}px`
       button.style.height = `${BUTTON_SIZE}px`
+      button.style.display = 'flex'
+      button.style.alignItems = 'center'
+      button.style.justifyContent = 'center'
+      button.style.padding = '0'
+      button.style.border = 'none'
+      button.style.borderRadius = '6px'
+      button.style.background = 'transparent'
+      button.style.color = '#555555'
       button.style.cursor = 'pointer'
+      button.style.outlineOffset = '2px'
       button.addEventListener('click', onClick, { signal })
+      button.addEventListener(
+        'mouseenter',
+        () => {
+          if (!button.disabled) {
+            button.style.background = 'rgba(0, 0, 0, 0.06)'
+          }
+        },
+        { signal },
+      )
+      button.addEventListener(
+        'mouseleave',
+        () => {
+          button.style.background = 'transparent'
+        },
+        { signal },
+      )
       return button
     }
-    // Clear lives outside the arrow arrangement, between the
-    // palette row and the board.
-    this.clearButton = makeButton('Clear', 'Clear drawing', callbacks.onClear)
-    this.clearButton.style.display = 'block'
-    this.clearButton.style.marginBottom = '4px'
-    container.insertBefore(this.clearButton, canvas)
-
     const controls = document.createElement('div')
     controls.setAttribute('role', 'group')
     controls.setAttribute('aria-label', 'Editor controls')
@@ -101,7 +133,7 @@ export class EditorControls {
     // height arrows below it (same near/far order), combined
     // arrows on the bottom-right diagonal.
     const arrows: readonly {
-      label: string
+      rotation: number
       ariaLabel: string
       widthDirection: -1 | 0 | 1
       heightDirection: -1 | 0 | 1
@@ -111,7 +143,7 @@ export class EditorControls {
       justifySelf?: string
     }[] = [
       {
-        label: '←',
+        rotation: 180,
         ariaLabel: 'Decrease width',
         widthDirection: -1,
         heightDirection: 0,
@@ -120,7 +152,7 @@ export class EditorControls {
         alignSelf: 'center',
       },
       {
-        label: '→',
+        rotation: 0,
         ariaLabel: 'Increase width',
         widthDirection: 1,
         heightDirection: 0,
@@ -129,7 +161,7 @@ export class EditorControls {
         alignSelf: 'center',
       },
       {
-        label: '↑',
+        rotation: -90,
         ariaLabel: 'Decrease height',
         widthDirection: 0,
         heightDirection: -1,
@@ -138,7 +170,7 @@ export class EditorControls {
         justifySelf: 'center',
       },
       {
-        label: '↓',
+        rotation: 90,
         ariaLabel: 'Increase height',
         widthDirection: 0,
         heightDirection: 1,
@@ -147,7 +179,7 @@ export class EditorControls {
         justifySelf: 'center',
       },
       {
-        label: '↖',
+        rotation: -135,
         ariaLabel: 'Decrease width and height',
         widthDirection: -1,
         heightDirection: -1,
@@ -155,7 +187,7 @@ export class EditorControls {
         gridColumn: '2',
       },
       {
-        label: '↘',
+        rotation: 45,
         ariaLabel: 'Increase width and height',
         widthDirection: 1,
         heightDirection: 1,
@@ -164,7 +196,7 @@ export class EditorControls {
       },
     ]
     for (const arrow of arrows) {
-      const button = makeButton(arrow.label, arrow.ariaLabel, () =>
+      const button = makeButton(arrow.rotation, arrow.ariaLabel, () =>
         callbacks.onResize(arrow.widthDirection, arrow.heightDirection),
       )
       button.style.gridRow = arrow.gridRow
@@ -207,6 +239,11 @@ export class EditorControls {
       const anyMoves =
         (widthDirection !== 0 && widthMoves) || (heightDirection !== 0 && heightMoves)
       button.disabled = !anyMoves
+      button.style.opacity = anyMoves ? '1' : '0.3'
+      button.style.cursor = anyMoves ? 'pointer' : 'default'
+      if (!anyMoves) {
+        button.style.background = 'transparent'
+      }
     }
   }
 
@@ -221,7 +258,6 @@ export class EditorControls {
     this.canvas.style.gridRow = ''
     this.canvas.style.gridColumn = ''
     this.element.remove()
-    this.clearButton.remove()
     this.sizeButtons.length = 0
   }
 }

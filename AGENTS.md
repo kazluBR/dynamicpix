@@ -127,7 +127,7 @@ src/
     zoom-controls.ts       # HTML zoom buttons (canvas scale)
     pencil-cursor.ts       # v1 pencil cursor filled with the selected color
     editor-renderer.ts     # editor drawing
-    editor-controls.ts     # HTML editor size arrows + clear buttons
+    editor-controls.ts     # HTML editor size arrows (no clear button; Editor.clear() is host-wired)
     contrast.ts            # WCAG contrast math for clue/calculated text
   input/                   # input — translates events into domain commands
     pointer.ts             # InputHandler contract + pure pointer translation (no listeners)
