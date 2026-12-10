@@ -149,9 +149,11 @@ editor.init(blankPuzzle(10, ['#ffffff', '#000000', '#ca3435', '#00468c']))
 const puzzleJson = editor.generateJson()
 ```
 
-The editor includes palette buttons, size arrows around the board
-(width, height or both, stepping by the grid step, from 3 up to
-125×50) and a clear button. `generateJson()` drops palette colors
+The editor includes palette buttons and size arrows around the
+board (width, height or both, stepping by the grid step, from 3
+up to 125×50). There is no built-in clear button — wire your own
+control to `editor.clear()`, with your own label. `generateJson()`
+drops palette colors
 the drawing does not use and remaps the indices, recomputing the
 clues from the drawing.
 
@@ -259,7 +261,7 @@ instead of failing silently.
 | `setPalette(colors)` | Replace the palette (hex strings; index 0 is the background). Cells keep their indices, so the drawing recolors by index. |
 | `setGridStep(value)` | Set the size-arrow step and thick-line interval, without resizing the board or the drawing. Must be an integer greater than 1. |
 | `setGridLength(value)` | Deprecated: resizes the board to `value` × `value`, preserving the drawing overlap and the current grid step. |
-| `clear()` | Erase the drawing back to the background color (one history entry; clearing a blank board is a no-op). |
+| `clear()` | Erase the drawing back to the background color (one history entry; clearing a blank board is a no-op). Wire it to your own button — the library ships none, so no label is imposed on your page. |
 | `undo()` / `redo()` | Walk the bounded history. Resizing the board restarts the history. |
 | `getState()` / `loadState(state)` | Capture / restore the drawing state object. |
 | `destroy()` | Release input, controls and renderer. The instance cannot be reused. |

@@ -13,7 +13,7 @@
 // `src/input/pointer-handler.ts`; the facade forwards hover cells
 // to `setHighlight` and preview squares to `setPreview`.
 //
-// Editor-specific controls (HTML palette, size arrows, clear) are
+// Editor-specific controls (HTML palette, size arrows) are
 // Task 5.2; this renderer only draws the board.
 
 import type { CalculatedValues } from '../core/calculated.js'

@@ -1,6 +1,6 @@
 // E2E tests for the Canvas editor (Tasks 5.1 and 5.2), in a real
 // browser against tests/e2e/harness.html: renderer, HTML palette,
-// size arrows, clear and generateJson validation.
+// size arrows, clear() and generateJson validation.
 //
 // The headline assertion is the DOM node count: the v1 editor
 // pre-allocated a fixed 125x50 SVG grid (12,500 squares plus
@@ -44,10 +44,11 @@ test.describe('editor Canvas renderer', () => {
       await page.evaluate((n) => window.harness.createEditor(n), size)
       await expect(page.locator('#editor canvas')).toHaveCount(1)
       const nodes = await page.evaluate(() => window.harness.editorNodeCount())
-      // One canvas + palette (group + 2 buttons) + clear button +
-      // controls (group + 6 arrow buttons) — a handful, not
-      // thousands.
-      expect(nodes).toBe(12)
+      // One canvas + palette (group + 2 buttons) + controls
+      // (group + 6 arrow buttons, each an inline SVG + path) —
+      // a handful, not thousands. No built-in clear button:
+      // clearing is the clear() method.
+      expect(nodes).toBe(23)
       // Natural v1 cell size (20 CSS px): the board is as large as
       // the grid plus the one-cell calculated-values margin; it
       // does not fit the 640px container.
@@ -83,7 +84,7 @@ test.describe('editor Canvas renderer', () => {
         (window as unknown as { editorCanvasRef: Element | null }).editorCanvasRef,
     )
     expect(sameCanvas).toBe(true)
-    expect(await page.evaluate(() => window.harness.editorNodeCount())).toBe(12)
+    expect(await page.evaluate(() => window.harness.editorNodeCount())).toBe(23)
     const state = await page.evaluate(() => window.harness.editorState())
     expect(state.width).toBe(20)
     expect(state.cells[0]).toBe(1)
@@ -289,14 +290,18 @@ test.describe('editor Canvas renderer', () => {
     expect(state.height).toBe(10)
   })
 
-  test('clear button blanks the drawing and undo restores it', async ({ page }) => {
+  test('clear() blanks the drawing and undo restores it, with no built-in button', async ({
+    page,
+  }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.createEditor(5))
     const cell = await editorCellPoint(page, 2, 2)
     await page.mouse.click(cell.x, cell.y)
     expect(await page.evaluate(() => window.harness.editorCellPixel(2, 2))).toEqual(BLACK)
     const changes = await page.evaluate(() => window.harness.editorChanges())
-    await page.locator('#editor').getByLabel('Clear drawing').click()
+    // The library imposes no labeled clear button on the host.
+    await expect(page.locator('#editor').getByRole('button', { name: /clear/i })).toHaveCount(0)
+    await page.evaluate(() => window.harness.editorClear())
     expect(await page.evaluate(() => window.harness.editorCellPixel(2, 2))).toEqual(WHITE)
     expect(await page.evaluate(() => window.harness.editorChanges())).toBe(changes + 1)
     await page.evaluate(() => window.harness.editorUndo())

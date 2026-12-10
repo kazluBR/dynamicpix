@@ -21,9 +21,11 @@
 // path; the editor has no mark layer, so right-button/long-press
 // input is ignored, as in v1. Since Task 5.2 the facade also
 // attaches the editor controls: HTML palette buttons (reusing the
-// Phase 4 palette, always shown as in v1), the v1 size arrows as
-// buttons arranged around the board stepping width/height by
-// the grid step, and clear. The editor canvas uses the natural v1
+// Phase 4 palette, always shown as in v1) and the v1 size arrows
+// as buttons arranged around the board stepping width/height by
+// the grid step. Clearing is the public `clear()` method only —
+// no built-in button, so no English label is imposed on hosts
+// (Task 7.4 review). The editor canvas uses the natural v1
 // cell size (no container fit), so resizing visibly grows or
 // shrinks the board as in v1 (Task 5.3 visual adjustment). In
 // DOM-free environments the recording
@@ -134,9 +136,9 @@ export class Editor {
 
   /**
    * Attaches the editor controls around the canvas: the HTML
-   * palette (always shown, as the v1 palette squares were), the
-   * clear button and the size arrows in their v1 spatial layout
-   * (Task 5.2, layout adjusted in Task 5.3).
+   * palette (always shown, as the v1 palette squares were) and
+   * the size arrows in their v1 spatial layout (Task 5.2, layout
+   * adjusted in Task 5.3).
    */
   private attachControls(renderer: EditorRenderer): void {
     const canvas = renderer.getCanvas()
@@ -149,7 +151,6 @@ export class Editor {
     this.controls = new EditorControls(this.container, canvas, {
       onResize: (widthDirection, heightDirection): void =>
         this.resizeByStep(widthDirection, heightDirection),
-      onClear: (): void => this.clear(),
     })
     this.refreshControls()
   }
@@ -544,7 +545,9 @@ export class Editor {
   /**
    * Clears the drawing back to the background color (Task 5.2).
    * One history entry, so undo brings the drawing back; clearing
-   * an already blank board is a no-op with no notification.
+   * an already blank board is a no-op with no notification. The
+   * library ships no clear button — wire this to your own
+   * control, with your own label.
    */
   clear(): void {
     const model = this.session.requireModel()

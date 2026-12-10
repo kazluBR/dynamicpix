@@ -860,7 +860,22 @@ the editor is at 1.2.3.
   `development`, the pre-release workflow published it to npm
   with dist-tag `next`, and the published package was validated
   by installing `dynamicpix@next` in an external consumer
-  (ESM and CJS imports).
+  (ESM and CJS imports). Review follow-up (Task 7.4): the
+  editor's built-in Clear button was removed before the 2.0.0
+  release — its English label would be imposed on hosts in other
+  languages, while the color palette stays as strictly
+  necessary. The public `Editor.clear()` method is unchanged
+  (one history entry, undo restores, blank board is a no-op);
+  hosts wire their own control to it, as the editor example now
+  does. The editor screenshot was recaptured without the button,
+  tightly framed around palette, board and arrows. Same review:
+  the editor size arrows became inline SVG icons — one arrow
+  path rotated to the six directions, neutral gray via
+  `currentColor`, discreet transparent buttons with subtle
+  hover and visible keyboard focus — replacing both the v1
+  magenta glyphs and the heavy gray HTML buttons, keeping the
+  v1 spatial layout, descriptive `aria-label`s and the disabled
+  state at the size limits. No icon font, no new dependency.
 
 ### Changed
 

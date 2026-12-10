@@ -214,6 +214,9 @@ test.describe('responsive examples (Task 6.4)', () => {
         throw new Error('example editor canvas bounding box missing')
       }
       await page.mouse.click(box.x + 50, box.y + 50)
+      // The example page wires its own Clear button to
+      // editor.clear() (the library ships no labeled button).
+      await page.getByRole('button', { name: 'Clear', exact: true }).click()
       const download = page.waitForEvent('download')
       await page.getByRole('button', { name: 'Export JSON' }).click()
       expect((await download).suggestedFilename()).toBe('puzzle.json')
