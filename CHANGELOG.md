@@ -740,6 +740,48 @@ the editor is at 1.2.3.
   ESM, as CJS, as a UMD global and from a strict TypeScript
   consumer, instantiating both facades DOM-free. Unit and E2E
   counts unchanged (315 and 58).
+- Compatibility and migration guide (Task 7.2):
+  `docs/migration-v1-to-v2.md` documents every deliberate break
+  from the v1 public surface with before/after examples — module
+  loading and PascalCase names, required container, removed
+  options (`size`, `showErrorsOnCheck`,
+  `keepCorrectPaintedSquares`, editor constructor sizing),
+  `finishCallback` renamed to `onFinish` with no default alert,
+  editor `init(data)` always requiring data, object saved state
+  with the exact v1 string pair, indexed move colors with
+  `previousColor` always present and `receiveMove` dispatched on
+  the instance container instead of `document`, structured
+  `check()` report instead of the v1 error count, `generateJson()`
+  returning an object instead of a JSON string, container-fit
+  zoom plus `setZoom` with deprecated `maximize`/`minimize`
+  wrappers on the nonogram only, `setGridStep` split from the
+  deprecated resize-only `setGridLength`, palette replacement
+  recoloring by index, blank-puzzle clue lengths clamped to 1,
+  lifecycle/validation errors instead of silent no-ops, bounded
+  history with undo crossing `solve()`, Canvas rendering with no
+  global IDs or document handlers, manual clue toggling removed,
+  and keyboard/contrast accessibility in 2.0.0 with the full
+  ARIA layer planned for 2.1. The audit also surfaced breaks the
+  original list had not named — `check()` and `generateJson()`
+  return types, hex-string move colors, removed config options
+  and manual clue toggling — all now in the guide. Shim decision:
+  no lowercase `window.nonogram` / `window.editor` compatibility
+  shim is adopted. An alias alone would still break on the new
+  constructor, container, state, return values and move payload,
+  and a faithful adapter would reintroduce fixed element IDs and
+  the document-wide event that multi-instance isolation removed;
+  the supported script-tag path is the UMD `DynamicPix` global.
+  To make the documented migration actually usable,
+  `parseState`, `serializeState` and `toCellIndex` are now
+  exported from the package entry point (previously core-only).
+  New `tests/compatibility.test.ts` (15 tests) exercises the
+  public surface against the Mario/Pikachu fixtures and the v1
+  saved-state fixture, pinning both the preserved formats and
+  the deliberate divergences; the package smoke test now also
+  imports the state pair and `toCellIndex` as ESM/CJS/UMD/TS and
+  asserts no lowercase legacy globals are installed. The README
+  links the guide (full rewrite stays Task 7.4). Unit tests grow
+  from 315 to 330; E2E unchanged at 58.
 
 ### Changed
 

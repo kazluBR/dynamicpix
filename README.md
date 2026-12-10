@@ -2,6 +2,12 @@
 
 Javascript library to generate nonograms through a pixel editor and an interface to play them
 
+> Migrating from v1? Read the
+> [v1 to v2 migration guide](docs/migration-v1-to-v2.md) before
+> upgrading: the puzzle JSON format is unchanged, but importing,
+> construction, saved states, move payloads and several method
+> results changed deliberately in 2.0.0.
+
 ## Responsive container (v2, in development)
 
 The v2 board canvas follows its container through a

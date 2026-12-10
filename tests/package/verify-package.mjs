@@ -66,10 +66,13 @@ try {
     editor.init(puzzle)
     const json = editor.generateJson()
     if (json.settings.width !== 2 || json.points[0][0] !== 1) throw new Error('unexpected generateJson() output')
+    const restored = parseState('1,0,;0,0,;', 2, 2, 2)
+    if (serializeState(restored) !== '1,0,;0,0,;') throw new Error('v1 state string did not round-trip')
+    if (toCellIndex(1, 2) !== 1) throw new Error('toCellIndex did not validate the index')
     console.log('consumer ok')
   `
-  writeFileSync(join(consumer, 'consumer.mjs'), `import { Editor, Nonogram } from 'dynamicpix'\n${exercise}`)
-  writeFileSync(join(consumer, 'consumer.cjs'), `const { Editor, Nonogram } = require('dynamicpix')\n${exercise}`)
+  writeFileSync(join(consumer, 'consumer.mjs'), `import { Editor, Nonogram, parseState, serializeState, toCellIndex } from 'dynamicpix'\n${exercise}`)
+  writeFileSync(join(consumer, 'consumer.cjs'), `const { Editor, Nonogram, parseState, serializeState, toCellIndex } = require('dynamicpix')\n${exercise}`)
   run('node', ['consumer.mjs'], consumer)
   run('node', ['consumer.cjs'], consumer)
 
@@ -81,11 +84,18 @@ try {
   if (typeof sandbox.DynamicPix?.Nonogram !== 'function' || typeof sandbox.DynamicPix?.Editor !== 'function') {
     throw new Error('UMD bundle does not expose the DynamicPix global')
   }
+  if (typeof sandbox.DynamicPix.parseState !== 'function' || typeof sandbox.DynamicPix.serializeState !== 'function') {
+    throw new Error('UMD bundle does not expose the v1 saved-state pair')
+  }
+  // Task 7.2 decision: no lowercase legacy shim globals.
+  if ('nonogram' in sandbox || 'editor' in sandbox) {
+    throw new Error('UMD bundle must not install lowercase legacy globals')
+  }
 
   writeFileSync(
     join(consumer, 'consumer.ts'),
     [
-      "import { Editor, Nonogram } from 'dynamicpix'",
+      "import { Editor, Nonogram, parseState, serializeState, toCellIndex } from 'dynamicpix'",
       "import type { Move, NonogramOptions, PuzzleJson, PuzzleState } from 'dynamicpix'",
       '',
       'const options: NonogramOptions = { container: document.createElement(\'div\') }',
@@ -93,7 +103,9 @@ try {
       'const editor = new Editor({ container: options.container })',
       'const json: PuzzleJson = editor.generateJson()',
       'const state: PuzzleState = game.getState()',
-      'const move: Move | undefined = undefined',
+      'const move: Move = { action: \'PAINT\', color: toCellIndex(1, 2), squares: [{ i: 0, j: 0, previousColor: toCellIndex(0, 2) }] }',
+      'const restored: PuzzleState = parseState(serializeState(state), state.width, state.height, 2)',
+      'void restored',
       'void json',
       'void state',
       'void move',

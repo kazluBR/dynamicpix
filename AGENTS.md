@@ -98,7 +98,7 @@ with a failing test. Never commit with a failing test.
 
 ```
 src/
-  index.ts                 # single barrel: exports Nonogram, Editor and public types
+  index.ts                 # single barrel: Nonogram, Editor, v1 state pair, toCellIndex, public types
   nonogram.ts              # Nonogram facade (game)
   editor.ts                # Editor facade (creation)
   facade-session.ts        # internal shared facade wiring (model + history + renderer stub)
@@ -126,8 +126,7 @@ src/
     local-gesture.ts       # one local drag as a preview transaction (commit on release)
     keyboard.ts            # keyboard (arrows, Space/Enter, X, Ctrl+Z)
   a11y/                    # accessibility — ARIA layer + text fallback (planned 2.1, ADR-001 revision; not in 2.0.0)
-  compat/
-    legacy-shim.ts         # thin UMD shim, if adopted (Phase 7)
+  compat/                  # no legacy shim adopted (Task 7.2 decision; see migration guide)
   legacy/                  # intact copy of v1, reference only — outside compilation
 tests/
   core/*.test.ts           # unit tests for the model (Vitest)
