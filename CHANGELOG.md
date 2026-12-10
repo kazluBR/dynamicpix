@@ -688,6 +688,29 @@ the editor is at 1.2.3.
   360/768/1280px, asserts no horizontal page overflow, plays and
   checks the nonogram, draws in the editor and exports JSON);
   unit tests unchanged at 308.
+- Embeddability and multi-instance gate (Task 6.5, closing
+  Phase 6): two boards on one page are proven independent.
+  `tests/e2e/multi-instance.spec.ts` plays on instance A and
+  asserts B's model, rendering, history, `receiveMove` events
+  and finish count are untouched (and vice versa), keyboard
+  focus and `Ctrl+Z` stay inside the focused instance, resizing
+  A's container does not resize B, `destroy()` of A empties its
+  container while B keeps playing by pointer and keyboard, and
+  a nonogram and an editor coexist without interfering,
+  including destroying the editor mid-game. The harness gained a
+  truly independent second instance (own event/finish counters,
+  geometry, undo and destroy). The source half of the gate is
+  automated in `tests/isolation.test.ts`: searching `src/`
+  (v1 copy under `src/legacy/` excluded) for
+  `getElementsByTagName`, `getElementById`, `document.body.on*`
+  and `document.on*` handlers, global id assignment and
+  document-wide queries returns zero occurrences, so the
+  isolation cannot silently regress. No leak was found and no
+  library code changed. Tests: unit tests grow from 308 to 315
+  (the source gate); E2E grows from 54 to 58. Phase 6 is
+  complete: responsive container following (6.1), keyboard
+  (6.2), contrast (6.3, ARIA layer deferred to 2.1), responsive
+  examples (6.4) and this gate (6.5).
 
 ### Changed
 
