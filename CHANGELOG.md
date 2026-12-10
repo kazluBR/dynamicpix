@@ -255,8 +255,8 @@ the editor is at 1.2.3.
   bolding the numbers in the run color, magenta row/column rule
   lines under the pointer (hover only; painting input is
   Task 4.3), and immediate error crosses behind the new
-  `showErrorsImmediately` facade option (v1 config of the same
-  name). The `Nonogram` facade attaches the renderer on `init`
+  `showLiveErrors` facade option (v1 `showErrorsImmediately`,
+  renamed in the Task 7.2 review; see below). The `Nonogram` facade attaches the renderer on `init`
   (fit to the container width when the host page gives one,
   otherwise the natural 20px v1 cell size scaled by zoom) and
   redraws only the row/column bands a `makeMove`/`undoMove`
@@ -744,8 +744,9 @@ the editor is at 1.2.3.
   `docs/migration-v1-to-v2.md` documents every deliberate break
   from the v1 public surface with before/after examples — module
   loading and PascalCase names, required container, removed
-  options (`size`, `showErrorsOnCheck`,
-  `keepCorrectPaintedSquares`, editor constructor sizing),
+  options (`size`, `showErrorsOnCheck`, editor constructor
+  sizing), `keepCorrectPaintedSquares` renamed to
+  `lockCorrectCells` (see below),
   `finishCallback` renamed to `onFinish` with no default alert,
   editor `init(data)` always requiring data, object saved state
   with the exact v1 string pair, indexed move colors with
@@ -781,7 +782,23 @@ the editor is at 1.2.3.
   imports the state pair and `toCellIndex` as ESM/CJS/UMD/TS and
   asserts no lowercase legacy globals are installed. The README
   links the guide (full rewrite stays Task 7.4). Unit tests grow
-  from 315 to 330; E2E unchanged at 58.
+  from 315 to 330; E2E unchanged at 58. Review follow-up on the
+  same PR: the audit had documented `keepCorrectPaintedSquares`
+  as removed, but its absence was an inventory omission from the
+  Phase 3 facade design, not a deliberate decision, so the option
+  is restored as `lockCorrectCells` (default `false`): a cell
+  painted with its solution color is locked against local pointer
+  and keyboard input — no erase, repaint or mark, and a drag
+  segment skips it while committing the rest; blank cells are
+  never locked. The lock is a local interaction rule only, as in
+  v1: undo/redo, `solve()`, `loadState()` and remote `makeMove()`
+  still change locked cells. Covered by new unit tests
+  (`tests/input/local-gesture.test.ts`, `tests/nonogram.test.ts`)
+  and one E2E test; unit tests grow from 330 to 337, E2E from 58
+  to 59. The same review also renamed `showErrorsImmediately` to
+  `showLiveErrors` — same meaning, shorter name, no alias under
+  the old name (2.0.0 has not shipped yet); the migration guide
+  records both renames.
 
 ### Changed
 

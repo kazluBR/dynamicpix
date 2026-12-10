@@ -195,6 +195,32 @@ describe('Nonogram facade delegation', () => {
     expect(game.getZoom()).toBeCloseTo(1)
   })
 
+  it('lockCorrectCells is a local-input rule: undo, solve, loadState and makeMove still apply', () => {
+    const game = new Nonogram({ container: fakeContainer(), lockCorrectCells: true })
+    game.init(smallPuzzle())
+    // Remote move paints a cell correctly; a remote erase of that
+    // same cell is not blocked by the lock.
+    game.makeMove(paintMove(0, 0))
+    expect(game.getState().cells).toEqual([1, 0, 0, 0])
+    game.makeMove({
+      action: 'PAINT',
+      color: toCellIndex(0, 2),
+      squares: [{ i: 0, j: 0, previousColor: toCellIndex(1, 2) }],
+    })
+    expect(game.getState().cells).toEqual([0, 0, 0, 0])
+    // Undo/redo cross correctly painted cells freely.
+    game.undo()
+    expect(game.getState().cells).toEqual([1, 0, 0, 0])
+    game.redo()
+    expect(game.getState().cells).toEqual([0, 0, 0, 0])
+    // solve and loadState are unaffected too.
+    game.solve()
+    expect(game.check().result).toBe('valid')
+    const blank = toCellIndex(0, 2)
+    game.loadState({ ...game.getState(), cells: [blank, blank, blank, blank] })
+    expect(game.getState().cells).toEqual([0, 0, 0, 0])
+  })
+
   it('methods throw before init and after destroy; destroy is idempotent', () => {
     const game = new Nonogram({ container: fakeContainer() })
     expect(() => game.getState()).toThrowError(/not initialized/)

@@ -149,9 +149,9 @@ board should scroll inside your layout instead of overflowing it:
 | v1 config | v2 |
 | --- | --- |
 | `size` | Removed. The board fits the container width; use `setZoom(factor)` for explicit scaling. |
-| `showErrorsOnCheck` | Removed, with no direct equivalent. `check()` returns a report; validated lines still fade automatically. Use `showErrorsImmediately` only if wrong cells should be crossed as they are painted. |
-| `showErrorsImmediately` | Kept, same name and meaning. |
-| `keepCorrectPaintedSquares` | Removed, with no equivalent. Correctly painted cells can be changed like any other cell. |
+| `showErrorsOnCheck` | Removed, with no direct equivalent. `check()` returns a report; validated lines still fade automatically. Use `showLiveErrors` only if wrong cells should be crossed as they are painted. |
+| `showErrorsImmediately` | Renamed to `showLiveErrors`, same meaning: wrongly painted cells are crossed as they are painted. No alias under the old name. |
+| `keepCorrectPaintedSquares` | Renamed to `lockCorrectCells`, same meaning: a cell painted with its solution color is locked against local input — it cannot be erased, repainted or marked by pointer or keyboard, and a drag segment skips it while committing the rest. Blank cells are never locked, even where blank is the solution. The lock is a local interaction rule only: undo/redo, `solve()`, `loadState()` and remote `makeMove()` still change locked cells. |
 | `finishCallback` | Renamed to `onFinish`. There is no default `alert('Puzzle Finished!')`; if you want an alert, pass it yourself. |
 
 New options include `onMove`, `cursor` and `maxHistory`.
@@ -161,13 +161,15 @@ New options include `onMove`, `cursor` and `maxHistory`.
 const game = new nonogram({
   size: 24,
   showErrorsImmediately: true,
+  keepCorrectPaintedSquares: true,
   finishCallback: () => showWinScreen(),
 })
 
 // v2
 const game = new Nonogram({
   container,
-  showErrorsImmediately: true,
+  showLiveErrors: true,
+  lockCorrectCells: true,
   onFinish: () => showWinScreen(),
 })
 game.init(puzzle)

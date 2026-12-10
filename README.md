@@ -188,6 +188,12 @@ const config = {
 const nng = new nonogram(config)
 ```
 
+> In v2 (in development), `keepCorrectPaintedSquares` is renamed to
+> `lockCorrectCells` and `showErrorsImmediately` to `showLiveErrors`;
+> see `docs/migration-v1-to-v2.md` for these and the other
+> configuration changes. The full README rewrite lands with the
+> 2.0.0 documentation task.
+
 | Method                | Description                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------- |
 | init(data, saveState) | Initialize the nonogram with the json data passed and optionally load the saved state |

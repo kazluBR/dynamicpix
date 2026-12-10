@@ -27,6 +27,7 @@
 // without an echo loop.
 
 import { applyMove, revertMove } from './core/events.js'
+import type { PuzzleModel } from './core/model.js'
 import { toCellIndex } from './core/parse.js'
 import type { CellIndex, Move, PuzzleJson, PuzzleState, ValidationReport } from './core/types.js'
 import { validateAll } from './core/validate.js'
@@ -54,8 +55,19 @@ export interface NonogramOptions {
   /** Called with every locally originated move, with the preserved `receiveMove` payload. */
   readonly onMove?: (move: Move) => void
   readonly maxHistory?: number
-  /** v1 `showErrorsImmediately`: cross wrongly painted cells at once. */
-  readonly showErrorsImmediately?: boolean
+  /** Cross wrongly painted cells at once (v1 `showErrorsImmediately`, renamed). */
+  readonly showLiveErrors?: boolean
+  /**
+   * Lock cells painted with their solution color against local
+   * input: they cannot be erased, repainted or marked by pointer
+   * or keyboard, and a drag segment skips them. This is the v1
+   * `keepCorrectPaintedSquares`, renamed. It is a local
+   * interaction rule only — undo/redo, `solve`, `loadState` and
+   * remote `makeMove` still change locked cells. Blank cells are
+   * never locked, even where blank is the solution. Defaults to
+   * `false`.
+   */
+  readonly lockCorrectCells?: boolean
 }
 
 /** Natural cell size in CSS pixels at zoom 1 (the v1 default size). */
@@ -80,7 +92,8 @@ export class Nonogram {
   private readonly onFinish: (() => void) | undefined
   private readonly onMove: ((move: Move) => void) | undefined
   private readonly container: HTMLElement
-  private readonly showErrorsImmediately: boolean
+  private readonly showLiveErrors: boolean
+  private readonly lockCorrectCells: boolean
   private readonly cursor: NonogramCursor | undefined
   private renderer: NonogramRenderer | null = null
   private pointerHandler: PointerHandler | null = null
@@ -102,7 +115,8 @@ export class Nonogram {
     this.onFinish = options.onFinish
     this.onMove = options.onMove
     this.container = options.container
-    this.showErrorsImmediately = options.showErrorsImmediately ?? false
+    this.showLiveErrors = options.showLiveErrors ?? false
+    this.lockCorrectCells = options.lockCorrectCells ?? false
     this.cursor = options.cursor
   }
 
@@ -136,7 +150,7 @@ export class Nonogram {
       container: this.container,
       model: this.session.requireModel(),
       puzzle,
-      showErrorsImmediately: this.showErrorsImmediately,
+      showLiveErrors: this.showLiveErrors,
       // The facade owns sizing (fit width × zoom); the renderer's
       // ResizeObserver only reports that the container changed.
       onContainerResize: (size: ContainerSize): void => this.resizeRenderer(size.width),
@@ -328,8 +342,31 @@ export class Nonogram {
     if (model.isFrozen || this.wasValid) {
       return
     }
-    this.gesture ??= new LocalGesture()
+    if (
+      this.gesture === null &&
+      command.kind !== 'drag' &&
+      this.isLockedCell(command.cell, model)
+    ) {
+      // Pressing a locked cell starts no gesture (and a held
+      // keyboard key owns none), exactly as v1 returned early.
+      return
+    }
+    this.gesture ??= new LocalGesture({
+      isLockedCell: (cell, gestureModel): boolean => this.isLockedCell(cell, gestureModel),
+    })
     this.gesture.apply(command, model)
+  }
+
+  /**
+   * Whether local input must not change this cell: painted with
+   * its (non-blank) solution color while `lockCorrectCells` is on.
+   */
+  private isLockedCell(cell: { i: number; j: number }, model: PuzzleModel): boolean {
+    if (!this.lockCorrectCells) {
+      return false
+    }
+    const current = model.getCell(cell)
+    return current !== 0 && current === model.getSolutionCell(cell)
   }
 
   /** Shows the current preview and redraws the bands it touched. */
