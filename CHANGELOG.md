@@ -662,6 +662,33 @@ the editor is at 1.2.3.
   4.5:1 adjustment, calculated-values gray; renderer gray
   expectation updated); E2E unchanged at 48.
 
+- Responsive examples (Task 6.4): `examples/nonogram.html` and
+  `examples/editor.html` rewritten as simple responsive v2 pages
+  (viewport meta, fluid layout with wrapping toolbars and a
+  small-screen media query, `.dynamicpix-wrapper` from Task 6.1),
+  driven by `examples/nonogram.js` / `examples/editor.js` modules
+  importing the library source through the Vite dev server
+  (`npm run dev`, then `/examples/nonogram.html` or
+  `/examples/editor.html`). The nonogram example loads the Mario
+  fixture and keeps the v1 page features that have a v2
+  equivalent — load puzzle JSON, load/save state (now the v2
+  state object as JSON), undo/redo, check, restart, show
+  solution — reporting through a status line instead of `alert`;
+  the editor example starts from a blank 10x10, keeps load JSON,
+  undo/redo, the four v1 palettes and JSON export, and its grid
+  radios now call `setGridStep` (step only, no resize) instead of
+  the v1 `setGridLength` coupling. Removed: Font Awesome 4.7.0
+  (2016) and its icon buttons (text buttons instead), every
+  inline `onclick`/`onchange` handler (`addEventListener`
+  throughout), the fixed-size v1 configuration (`size`,
+  `showErrorsOnCheck`, `keepCorrectPaintedSquares`,
+  `finishCallback`) and the `../dist/*.js` v1 script tags. The
+  polished official demo stays Phase 7. Tests: E2E grows from 48
+  to 54 (`tests/e2e/responsive.spec.ts` opens both examples at
+  360/768/1280px, asserts no horizontal page overflow, plays and
+  checks the nonogram, draws in the editor and exports JSON);
+  unit tests unchanged at 308.
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:
