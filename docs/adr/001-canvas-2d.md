@@ -283,11 +283,12 @@ real renderer, not only on the prototype. Proceed to Phase 5
    - keyboard navigation in the same version (Phase 6).
    Revised on 2026-12-10 — see "Revision (Task 6.3)" below: keyboard
    navigation, visible focus and contrast stay in 2.0.0; the ARIA
-   layer and textual fallback move to a planned 2.1.
+   layer and textual fallback were removed from the 2.0.0 scope,
+   with no commitment to a future version.
 3. **Preserved contract:** JSON and `getState`/`loadState`/`receiveMove`
    preserved; breaking changes only where unavoidable.
 
-## Revision (Task 6.3, 2026-12-10): ARIA layer deferred to 2.1
+## Revision (Task 6.3, 2026-12-10): ARIA layer removed from 2.0.0, future undecided
 
 The original decision above is kept as history. This section revises
 condition 2 only; the Canvas 2D decision itself is unchanged.
@@ -305,9 +306,12 @@ the 2.0.0 scope, and a permanent maintenance cost every future
 feature would have to keep in sync.
 
 Decision (Lucas, 2026-12-10): full accessibility — ARIA layer plus
-textual fallback — is no longer a 2.0.0 requirement and becomes a
-planned 2.1 item, to be designed and polished with real
-screen-reader testing from the start. PR #72 was closed unmerged;
+textual fallback — is no longer a 2.0.0 requirement. Whether it is
+implemented in some future version is undecided: there is no
+planned release for it and no commitment that it will ship. If it
+is ever revisited, it would need to be designed and polished with
+real screen-reader testing from the start. PR #72 was closed
+unmerged;
 its branch (`feature/6.3-aria-layer`) is kept as the reference
 implementation. What stays in 2.0.0 from Phase 6: keyboard play and
 editing with hold-to-preview gestures and visible cell focus
