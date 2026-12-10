@@ -317,7 +317,7 @@ describe('NonogramRenderer layout', () => {
       .texts()
       .find((call) => call.args[1] === 110 && call.args[2] === 30)
     expect(horizontal?.args[0]).toBe('3')
-    expect(horizontal?.fillStyle).toBe('#808080')
+    expect(horizontal?.fillStyle).toBe('#767676')
   })
 
   it('highlight draws magenta rule lines and clears on null', () => {

@@ -642,6 +642,25 @@ the editor is at 1.2.3.
   ignored, holding Space/X previewing without touching the
   model and committing one segment on release, focus loss
   mid-hold discarding the preview).
+- Contrast fixes (Task 6.3, contrast part): clue numbers are now
+  black or white over their run-color square, whichever reads
+  better by WCAG contrast ratio (the v1 always used white,
+  unreadable on light runs); a validated line's number keeps its
+  run color adjusted to WCAG 4.5:1 against the background; the
+  calculated-values gray darkened from `#808080` to `#767676`
+  (4.5:1 on white). The contrast math lives in one place,
+  `src/render/contrast.ts`. Decision recorded with this change:
+  the rest of Task 6.3 — the ARIA layer and textual clue fallback
+  (PR #72) — was tested by Lucas with VoiceOver on macOS on
+  2026-12-10 and found functional but too verbose to ship without
+  a large polishing effort that does not fit 2.0.0, so full
+  screen-reader accessibility is deferred to a planned 2.1 and
+  PR #72 was closed unmerged, its branch kept as reference;
+  keyboard, visible focus and these contrast fixes stay in
+  2.0.0. ADR-001 records the revision. Tests: unit tests grow
+  from 302 to 308 (contrast math: ratios, readable clue text,
+  4.5:1 adjustment, calculated-values gray; renderer gray
+  expectation updated); E2E unchanged at 48.
 
 ### Changed
 

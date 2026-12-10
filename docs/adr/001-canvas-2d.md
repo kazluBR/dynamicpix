@@ -281,8 +281,39 @@ real renderer, not only on the prototype. Proceed to Phase 5
    not re-evaluated; the decision is recorded above.
 2. **Accessibility as a requirement, not as a follow-up:** ARIA layer
    - keyboard navigation in the same version (Phase 6).
+   Revised on 2026-12-10 — see "Revision (Task 6.3)" below: keyboard
+   navigation, visible focus and contrast stay in 2.0.0; the ARIA
+   layer and textual fallback move to a planned 2.1.
 3. **Preserved contract:** JSON and `getState`/`loadState`/`receiveMove`
    preserved; breaking changes only where unavoidable.
+
+## Revision (Task 6.3, 2026-12-10): ARIA layer deferred to 2.1
+
+The original decision above is kept as history. This section revises
+condition 2 only; the Canvas 2D decision itself is unchanged.
+
+Task 6.3 implemented the full ARIA layer and textual clue fallback
+(PR #72): `role="application"` canvas, live-region announcements of
+the focused cell, progress and completion, and visually hidden
+row/column clue lists, at O(width + height) DOM nodes, with green
+automated tests. Lucas then tested it with a real screen reader
+(VoiceOver on macOS) on 2026-12-10. The verdict: it works, but it
+is too verbose to be genuinely usable, and polishing announcement
+wording, cadence and navigation into a good screen-reader experience
+is a large piece of work in its own right — larger than what fits
+the 2.0.0 scope, and a permanent maintenance cost every future
+feature would have to keep in sync.
+
+Decision (Lucas, 2026-12-10): full accessibility — ARIA layer plus
+textual fallback — is no longer a 2.0.0 requirement and becomes a
+planned 2.1 item, to be designed and polished with real
+screen-reader testing from the start. PR #72 was closed unmerged;
+its branch (`feature/6.3-aria-layer`) is kept as the reference
+implementation. What stays in 2.0.0 from Phase 6: keyboard play and
+editing with hold-to-preview gestures and visible cell focus
+(Task 6.2), and the contrast fixes from Task 6.3 (clue numbers
+black or white by WCAG ratio, validated-line numbers adjusted to
+4.5:1, calculated-values gray darkened to `#767676`).
 
 ## References
 
