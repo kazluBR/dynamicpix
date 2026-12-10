@@ -35,7 +35,8 @@ your version manager's equivalent) before installing.
 ```bash
 npm ci                # installs the exact dependencies from the lockfile
 npm run dev           # development server
-npm run build         # tsc + bundler; generates ESM + CJS + UMD + .d.ts in dist/
+npm run build         # Vite library mode + declarations; ESM + CJS + UMD + .d.ts in dist/
+npm run test:package  # packs and imports the tarball as ESM/CJS/UMD/TS consumer
 npm test              # Vitest (unit tests)
 npm run test:watch    # Vitest in watch mode
 npm run test:e2e      # Playwright (browser tests)
@@ -135,6 +136,7 @@ tests/
   render/*.test.ts         # renderer tests
   input/*.test.ts          # pure input translation tests
   e2e/*.spec.ts            # Playwright: play, edit, a11y, responsive, multi-instance
+  package/                 # npm pack smoke test (ESM/CJS/UMD/TS consumer)
   fixtures/*.json          # mario.json, pikachu.json, state-v1.json
 bench/                     # benchmark harness (not production code)
 examples/                  # simple, responsive pages (not a full app)
