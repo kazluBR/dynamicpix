@@ -1,6 +1,9 @@
 // Public API barrel: the Nonogram and Editor facades plus the
-// public types (Phase 3, Task 3.4). Internal code never imports
-// from here; it imports directly from the source file.
+// public types a consumer needs — and nothing else (Task 7.1
+// packaging review: internal helpers such as the assert utilities
+// and the renderer/input contracts are not part of the package
+// surface). Internal code never imports from here; it imports
+// directly from the source file.
 export { Editor } from './editor.js'
 export type { EditorCursor, EditorOptions } from './editor.js'
 export { Nonogram } from './nonogram.js'
@@ -22,6 +25,3 @@ export type {
   ValidationReport,
   ValidationResult,
 } from './core/types.js'
-export { assertDefined, assertNever } from './core/assert.js'
-export type { InputCommand, InputCommandKind, InputHandler } from './input/pointer.js'
-export type { DirtyRegion, Renderer } from './render/renderer.js'

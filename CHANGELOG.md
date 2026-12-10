@@ -711,6 +711,35 @@ the editor is at 1.2.3.
   complete: responsive container following (6.1), keyboard
   (6.2), contrast (6.3, ARIA layer deferred to 2.1), responsive
   examples (6.4) and this gate (6.5).
+- Packaging (Task 7.1, opening Phase 7): `npm run build` now
+  generates the publishable package in `dist/` — ESM
+  (`dynamicpix.mjs`), CJS (`dynamicpix.cjs`), UMD
+  (`dynamicpix.umd.js`, `DynamicPix` global) and the `.d.ts` tree
+  rooted at `index.d.ts`. Vite library mode runs first, emptying
+  `dist/`; declarations come from the new `tsconfig.build.json`,
+  which includes `src/` alone so test/bench declarations no longer
+  leak into the output. `package.json` gained `main`, `module`,
+  `types`, `unpkg`/`jsdelivr`, an `exports` map
+  (`types`/`import`/`require` — deliberately no `default`
+  condition, which npm's normalization would sort before `import`
+  and break ESM named exports), `files: ["dist"]`,
+  `sideEffects: false`, a `prepack` build hook, and version
+  `2.0.0` (nothing published yet; publishing is Task 7.3). The
+  public surface was reviewed down to `Nonogram`, `Editor` and the
+  public types: the internal assert helpers and the
+  renderer/input contracts are no longer re-exported from
+  `src/index.ts`. The hand-versioned v1 files left `dist/`
+  (`dist/nonogram.js`, `dist/editor.js` and every
+  `dist/*/1.x.y/*-min.js`); v1 stays preserved byte-for-byte in
+  `src/legacy/` and in the `v1.2.3` tag, and `dist/` is generated
+  only — `git status` is clean after a build. A `LICENSE` file
+  (MIT) was added so the tarball ships the license text.
+  ADR-004 is completed and Accepted. New `npm run test:package`
+  smoke test packs the library, installs the tarball into a
+  throwaway consumer outside the repository, and imports it as
+  ESM, as CJS, as a UMD global and from a strict TypeScript
+  consumer, instantiating both facades DOM-free. Unit and E2E
+  counts unchanged (315 and 58).
 
 ### Changed
 
