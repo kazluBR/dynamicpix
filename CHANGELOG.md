@@ -828,6 +828,12 @@ the editor is at 1.2.3.
   Nothing was published in this task: the first pre-release still
   needs the `NPM_TOKEN` secret configured and a version bump plus
   tag on `development`, both by the maintainer.
+- Pre-release test version (Task 7.3): package version bumped to
+  `2.0.0-rc.1` so the maintainer can tag `v2.0.0-rc.1` on
+  `development` and validate the publishing pipeline end to end —
+  npm publish with dist-tag `next` plus the GitHub pre-release.
+  This is a pipeline test, not the official 2.0.0 release, which
+  still ships only from `master` with dist-tag `latest`.
 
 ### Changed
 
