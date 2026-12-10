@@ -94,8 +94,10 @@ const LINE_COLOR = '#808080'
 const MARK_COLOR = '#808080'
 const RULE_COLOR = '#ff00ff'
 // v1 CALCULATED_EMPTY_COLOR: the calculated numbers turn gray over
-// an empty cell instead of taking the background color.
-const CALCULATED_EMPTY_COLOR = '#808080'
+// an empty cell instead of taking the background color. Darkened
+// from the v1 #808080 to #767676 in Task 6.3 so the number meets
+// WCAG 4.5:1 on a white background.
+const CALCULATED_EMPTY_COLOR = '#767676'
 
 /** Read-only snapshot of the renderer geometry (accessibility/debug hook). */
 export interface CanvasRendererState {
