@@ -654,8 +654,10 @@ the editor is at 1.2.3.
   (PR #72) — was tested by Lucas with VoiceOver on macOS on
   2026-12-10 and found functional but too verbose to ship without
   a large polishing effort that does not fit 2.0.0, so full
-  screen-reader accessibility is deferred to a planned 2.1 and
-  PR #72 was closed unmerged, its branch kept as reference;
+  screen-reader accessibility was removed from the 2.0.0 scope —
+  whether it is implemented in a future version is undecided, with
+  no committed release — and PR #72 was closed unmerged, its
+  branch kept as reference;
   keyboard, visible focus and these contrast fixes stay in
   2.0.0. ADR-001 records the revision. Tests: unit tests grow
   from 302 to 308 (contrast math: ratios, readable clue text,
@@ -709,7 +711,8 @@ the editor is at 1.2.3.
   library code changed. Tests: unit tests grow from 308 to 315
   (the source gate); E2E grows from 54 to 58. Phase 6 is
   complete: responsive container following (6.1), keyboard
-  (6.2), contrast (6.3, ARIA layer deferred to 2.1), responsive
+  (6.2), contrast (6.3, ARIA layer removed from scope, future
+  undecided), responsive
   examples (6.4) and this gate (6.5).
 - Packaging (Task 7.1, opening Phase 7): `npm run build` now
   generates the publishable package in `dist/` — ESM
@@ -762,7 +765,7 @@ the editor is at 1.2.3.
   history with undo crossing `solve()`, Canvas rendering with no
   global IDs or document handlers, manual clue toggling removed,
   and keyboard/contrast accessibility in 2.0.0 with the full
-  ARIA layer planned for 2.1. The audit also surfaced breaks the
+  ARIA layer out of scope and its future undecided. The audit also surfaced breaks the
   original list had not named — `check()` and `generateJson()`
   return types, hex-string move colors, removed config options
   and manual clue toggling — all now in the guide. Shim decision:
@@ -798,7 +801,12 @@ the editor is at 1.2.3.
   to 59. The same review also renamed `showErrorsImmediately` to
   `showLiveErrors` — same meaning, shorter name, no alias under
   the old name (2.0.0 has not shipped yet); the migration guide
-  records both renames.
+  records both renames. A further review correction on the same PR
+  aligned the accessibility wording everywhere (ADR-001, this
+  changelog, the migration guide, `AGENTS.md` and code comments):
+  the ARIA layer removed from 2.0.0 is not a planned 2.1 item —
+  whether it is ever implemented is undecided, with no committed
+  version.
 
 ### Changed
 
