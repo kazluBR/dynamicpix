@@ -485,9 +485,11 @@ corrupting the board.
 - Accessibility in 2.0.0 is keyboard support, visible focus and
   WCAG contrast fixes for clue and calculated-value text. The
   full screen-reader layer (ARIA announcements and textual clue
-  fallback) was tested during development, found too verbose to
-  ship without a large polishing effort, and is planned for 2.1.
-  Do not rely on canvas content being announced in 2.0.0.
+  fallback) was tested during development and found too verbose to
+  ship without a large polishing effort, so it is not part of
+  2.0.0; whether it lands in a future version is undecided, with
+  no committed release. Do not rely on canvas content being
+  announced.
 
 ## 10. Versioning
 
