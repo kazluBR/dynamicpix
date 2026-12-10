@@ -1,4 +1,8 @@
 {
+  "author": "Lucas Rollemberg",
+  "bugs": {
+    "url": "https://github.com/kazluBR/dynamicpix/issues"
+  },
   "description": "JavaScript/TypeScript library to create and play nonograms, embeddable in other projects.",
   "devDependencies": {
     "@playwright/test": "^1.49.1",
@@ -31,11 +35,27 @@
   "files": [
     "dist"
   ],
+  "homepage": "https://github.com/kazluBR/dynamicpix#readme",
   "jsdelivr": "./dist/dynamicpix.umd.js",
+  "keywords": [
+    "nonogram",
+    "puzzle",
+    "game",
+    "editor",
+    "canvas",
+    "typescript"
+  ],
   "license": "MIT",
   "main": "./dist/dynamicpix.cjs",
   "module": "./dist/dynamicpix.mjs",
   "name": "dynamicpix",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kazluBR/dynamicpix.git"
+  },
   "scripts": {
     "bench": "tsx bench/bench.ts",
     "bench:canvas": "tsx bench/browser-bench.ts --driver canvas",

@@ -807,6 +807,27 @@ the editor is at 1.2.3.
   the ARIA layer removed from 2.0.0 is not a planned 2.1 item —
   whether it is ever implemented is undecided, with no committed
   version.
+- npm publishing workflows (Task 7.3): `.github/workflows/prerelease.yml`
+  publishes pre-release tags (`v*-alpha.*`, `v*-beta.*`, `v*-rc.*`)
+  to npm with dist-tag `next` and creates a GitHub pre-release, and
+  `.github/workflows/release.yml` publishes stable `vX.Y.Z` tags
+  with dist-tag `latest` and a stable GitHub Release. Both run
+  install, lint, unit tests and build before publishing, read the
+  token from the `NPM_TOKEN` GitHub secret (never committed), and
+  refuse to publish when the tag does not match the `package.json`
+  version or when the tagged commit is not on the expected branch
+  (`development` for pre-releases, `master` for the official
+  release). The npm name `dynamicpix` was verified as available on
+  the registry on 2026-12-10 (registry returned 404), so no scoped
+  fallback name is needed. `package.json` gained the npm page
+  metadata (`author`, `repository`, `homepage`, `bugs`, `keywords`,
+  `publishConfig.access: public`); the `unpkg`/`jsdelivr` fields
+  from Task 7.1 already point at the generated UMD build, so after
+  the first publish the CDN build is available at
+  `https://cdn.jsdelivr.net/npm/dynamicpix/dist/dynamicpix.umd.js`.
+  Nothing was published in this task: the first pre-release still
+  needs the `NPM_TOKEN` secret configured and a version bump plus
+  tag on `development`, both by the maintainer.
 
 ### Changed
 
