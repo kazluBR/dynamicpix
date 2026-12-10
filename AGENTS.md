@@ -80,6 +80,15 @@ with a failing test. Never commit with a failing test.
   with dist-tag `latest` and creates a stable GitHub Release.
   Never publish an official release from `development`,
   from a `feature/*` branch, or from a direct push.
+- **Publishing guards (Task 7.3):** both publishing workflows
+  refuse to run when the tag does not match the `package.json`
+  version or when the tagged commit is not on the expected branch
+  (`development` for pre-releases, `master` for releases), and
+  they publish only after install, lint, unit tests and build
+  pass in the same run. The npm token comes from the `NPM_TOKEN`
+  GitHub secret — never commit a token or credential, and never
+  run `npm publish` by hand. The unscoped npm name `dynamicpix`
+  was verified as available on 2026-12-10.
 - **One commit per task:** fold fixes made while working on a task
   into the task's commit before the first push whenever possible,
   instead of stacking small fix commits. Do not use
