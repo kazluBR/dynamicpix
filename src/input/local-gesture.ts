@@ -20,6 +20,16 @@
 // selected color erases, marking a marked cell unmarks, marking a
 // painted cell clears the paint, and painting a marked cell removes
 // the mark.
+//
+// Locked cells (`lockCorrectCells`, restored in Task 7.2) are a
+// local-interaction rule, exactly as v1's
+// `keepCorrectPaintedSquares`: a gesture starting on a locked cell
+// is inert, and a drag segment crossing one skips it — the rest of
+// the segment still previews and commits. The lock is judged on the
+// pre-gesture model, so a cell painted correctly by this very
+// gesture only locks from the next one. Undo/redo, `solve`,
+// `loadState` and remote `makeMove` never pass through here and are
+// unaffected.
 
 import type { PuzzleModel } from '../core/model.js'
 import { toCellIndex } from '../core/parse.js'
@@ -45,8 +55,18 @@ export interface LocalPreviewSquare {
   readonly marked: boolean
 }
 
+/** Options for one local gesture. */
+export interface LocalGestureOptions {
+  /**
+   * Cells local input must not change (the nonogram's
+   * `lockCorrectCells`). Judged on the pre-gesture model.
+   */
+  readonly isLockedCell?: (cell: CellPosition, model: PuzzleModel) => boolean
+}
+
 /** Accumulates one drag preview and commits it at the end. */
 export class LocalGesture {
+  private readonly isLockedCell: ((cell: CellPosition, model: PuzzleModel) => boolean) | undefined
   private operation: LocalOperation | null = null
   private targetColor: CellIndex | null = null
   private origin: CellPosition | null = null
@@ -56,6 +76,10 @@ export class LocalGesture {
   private readonly dirtyRows = new Set<number>()
   private readonly dirtyColumns = new Set<number>()
 
+  constructor(options: LocalGestureOptions = {}) {
+    this.isLockedCell = options.isLockedCell
+  }
+
   /**
    * Updates the preview from one translated command. The first
    * non-drag command fixes the operation and origin; later drag
@@ -64,6 +88,12 @@ export class LocalGesture {
   apply(command: InputCommand, model: PuzzleModel): void {
     if (this.operation === null) {
       if (command.kind === 'drag') {
+        return
+      }
+      if (this.isLockedCell?.(command.cell, model) === true) {
+        // Pressing a locked cell starts no gesture at all: the
+        // operation stays unset, so later drag commands are
+        // ignored too, as in v1.
         return
       }
       const current = model.getCell(command.cell)
@@ -187,6 +217,12 @@ export class LocalGesture {
     }
     const next = new Map<string, LocalSquare>()
     for (const cell of this.previewCells(origin, endpoint)) {
+      this.dirtyRows.add(cell.j)
+      this.dirtyColumns.add(cell.i)
+      if (this.isLockedCell?.(cell, model) === true) {
+        // The segment skips locked cells and continues past them.
+        continue
+      }
       const previousColor = model.getCell(cell)
       const previousMarked = model.isMarked(cell)
       let finalColor = previousColor
@@ -202,8 +238,6 @@ export class LocalGesture {
       } else {
         finalMarked = false
       }
-      this.dirtyRows.add(cell.j)
-      this.dirtyColumns.add(cell.i)
       if (finalColor === previousColor && finalMarked === previousMarked) {
         continue
       }

@@ -255,8 +255,8 @@ the editor is at 1.2.3.
   bolding the numbers in the run color, magenta row/column rule
   lines under the pointer (hover only; painting input is
   Task 4.3), and immediate error crosses behind the new
-  `showErrorsImmediately` facade option (v1 config of the same
-  name). The `Nonogram` facade attaches the renderer on `init`
+  `showLiveErrors` facade option (v1 `showErrorsImmediately`,
+  renamed in the Task 7.2 review; see below). The `Nonogram` facade attaches the renderer on `init`
   (fit to the container width when the host page gives one,
   otherwise the natural 20px v1 cell size scaled by zoom) and
   redraws only the row/column bands a `makeMove`/`undoMove`
@@ -654,8 +654,10 @@ the editor is at 1.2.3.
   (PR #72) — was tested by Lucas with VoiceOver on macOS on
   2026-12-10 and found functional but too verbose to ship without
   a large polishing effort that does not fit 2.0.0, so full
-  screen-reader accessibility is deferred to a planned 2.1 and
-  PR #72 was closed unmerged, its branch kept as reference;
+  screen-reader accessibility was removed from the 2.0.0 scope —
+  whether it is implemented in a future version is undecided, with
+  no committed release — and PR #72 was closed unmerged, its
+  branch kept as reference;
   keyboard, visible focus and these contrast fixes stay in
   2.0.0. ADR-001 records the revision. Tests: unit tests grow
   from 302 to 308 (contrast math: ratios, readable clue text,
@@ -709,7 +711,8 @@ the editor is at 1.2.3.
   library code changed. Tests: unit tests grow from 308 to 315
   (the source gate); E2E grows from 54 to 58. Phase 6 is
   complete: responsive container following (6.1), keyboard
-  (6.2), contrast (6.3, ARIA layer deferred to 2.1), responsive
+  (6.2), contrast (6.3, ARIA layer removed from scope, future
+  undecided), responsive
   examples (6.4) and this gate (6.5).
 - Packaging (Task 7.1, opening Phase 7): `npm run build` now
   generates the publishable package in `dist/` — ESM
@@ -740,6 +743,70 @@ the editor is at 1.2.3.
   ESM, as CJS, as a UMD global and from a strict TypeScript
   consumer, instantiating both facades DOM-free. Unit and E2E
   counts unchanged (315 and 58).
+- Compatibility and migration guide (Task 7.2):
+  `docs/migration-v1-to-v2.md` documents every deliberate break
+  from the v1 public surface with before/after examples — module
+  loading and PascalCase names, required container, removed
+  options (`size`, `showErrorsOnCheck`, editor constructor
+  sizing), `keepCorrectPaintedSquares` renamed to
+  `lockCorrectCells` (see below),
+  `finishCallback` renamed to `onFinish` with no default alert,
+  editor `init(data)` always requiring data, object saved state
+  with the exact v1 string pair, indexed move colors with
+  `previousColor` always present and `receiveMove` dispatched on
+  the instance container instead of `document`, structured
+  `check()` report instead of the v1 error count, `generateJson()`
+  returning an object instead of a JSON string, container-fit
+  zoom plus `setZoom` with deprecated `maximize`/`minimize`
+  wrappers on the nonogram only, `setGridStep` split from the
+  deprecated resize-only `setGridLength`, palette replacement
+  recoloring by index, blank-puzzle clue lengths clamped to 1,
+  lifecycle/validation errors instead of silent no-ops, bounded
+  history with undo crossing `solve()`, Canvas rendering with no
+  global IDs or document handlers, manual clue toggling removed,
+  and keyboard/contrast accessibility in 2.0.0 with the full
+  ARIA layer out of scope and its future undecided. The audit also surfaced breaks the
+  original list had not named — `check()` and `generateJson()`
+  return types, hex-string move colors, removed config options
+  and manual clue toggling — all now in the guide. Shim decision:
+  no lowercase `window.nonogram` / `window.editor` compatibility
+  shim is adopted. An alias alone would still break on the new
+  constructor, container, state, return values and move payload,
+  and a faithful adapter would reintroduce fixed element IDs and
+  the document-wide event that multi-instance isolation removed;
+  the supported script-tag path is the UMD `DynamicPix` global.
+  To make the documented migration actually usable,
+  `parseState`, `serializeState` and `toCellIndex` are now
+  exported from the package entry point (previously core-only).
+  New `tests/compatibility.test.ts` (15 tests) exercises the
+  public surface against the Mario/Pikachu fixtures and the v1
+  saved-state fixture, pinning both the preserved formats and
+  the deliberate divergences; the package smoke test now also
+  imports the state pair and `toCellIndex` as ESM/CJS/UMD/TS and
+  asserts no lowercase legacy globals are installed. The README
+  links the guide (full rewrite stays Task 7.4). Unit tests grow
+  from 315 to 330; E2E unchanged at 58. Review follow-up on the
+  same PR: the audit had documented `keepCorrectPaintedSquares`
+  as removed, but its absence was an inventory omission from the
+  Phase 3 facade design, not a deliberate decision, so the option
+  is restored as `lockCorrectCells` (default `false`): a cell
+  painted with its solution color is locked against local pointer
+  and keyboard input — no erase, repaint or mark, and a drag
+  segment skips it while committing the rest; blank cells are
+  never locked. The lock is a local interaction rule only, as in
+  v1: undo/redo, `solve()`, `loadState()` and remote `makeMove()`
+  still change locked cells. Covered by new unit tests
+  (`tests/input/local-gesture.test.ts`, `tests/nonogram.test.ts`)
+  and one E2E test; unit tests grow from 330 to 337, E2E from 58
+  to 59. The same review also renamed `showErrorsImmediately` to
+  `showLiveErrors` — same meaning, shorter name, no alias under
+  the old name (2.0.0 has not shipped yet); the migration guide
+  records both renames. A further review correction on the same PR
+  aligned the accessibility wording everywhere (ADR-001, this
+  changelog, the migration guide, `AGENTS.md` and code comments):
+  the ARIA layer removed from 2.0.0 is not a planned 2.1 item —
+  whether it is ever implemented is undecided, with no committed
+  version.
 
 ### Changed
 

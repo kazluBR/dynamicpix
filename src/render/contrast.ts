@@ -6,9 +6,10 @@
 // cannot be a fixed color: the v1 clue number was always white,
 // unreadable on light runs. These helpers pick or adjust text
 // colors by WCAG contrast ratio. They were first written for the
-// Task 6.3 ARIA layer; when that layer was deferred to 2.1 after
-// real screen-reader testing (see ADR-001), the contrast fixes
-// stayed for 2.0.0 and the math moved here, its only user.
+// Task 6.3 ARIA layer; when that layer was removed from the 2.0.0
+// scope after real screen-reader testing (see ADR-001), the
+// contrast fixes stayed for 2.0.0 and the math moved here, its
+// only user.
 
 /** Normalizes `#rgb` / `#rrggbb` (any case) to lowercase `#rrggbb`. */
 export function normalizeHex(color: string): string | null {

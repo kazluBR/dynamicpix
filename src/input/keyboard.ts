@@ -23,8 +23,8 @@
 // Focus changes are reported through `onFocusChange`; the facade
 // forwards them to the renderer (highlight, calculated values and
 // the focus ring follow the cell). That callback is also the
-// extension point Task 6.3 uses to announce the focused cell in
-// the ARIA layer — no ARIA lives here yet.
+// extension point a screen-reader layer could use to announce the
+// focused cell; no such layer ships in 2.0.0 (see ADR-001).
 
 import { assertNever } from '../core/assert.js'
 import type { CellPosition } from '../core/types.js'
@@ -148,8 +148,9 @@ export interface KeyboardHandlerOptions {
   /**
    * Reports the keyboard-focused cell, or null when keyboard
    * focus leaves the instance. The facade moves the highlight,
-   * the calculated values and the focus ring with it; Task 6.3
-   * announces it through the ARIA layer.
+   * the calculated values and the focus ring with it. It is also
+   * the extension point a future screen-reader layer could use
+   * to announce the cell; none ships in 2.0.0 (see ADR-001).
    */
   readonly onFocusChange: (cell: CellPosition | null) => void
   /**

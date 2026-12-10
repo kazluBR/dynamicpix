@@ -1,6 +1,6 @@
 // Tests for the WCAG contrast math behind the clue numbers and
 // calculated values (Task 6.3, contrast part). Brought over from
-// the deferred ARIA layer branch (PR #72), where the helpers were
+// the unmerged ARIA layer branch (PR #72), where the helpers were
 // first written; the rendering itself is covered by the renderer
 // tests and the E2E suite.
 import { describe, expect, it } from 'vitest'

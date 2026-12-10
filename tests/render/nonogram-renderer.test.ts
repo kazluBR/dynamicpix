@@ -171,7 +171,7 @@ function puzzle(): PuzzleJson {
   }
 }
 
-function setup(showErrorsImmediately = false): {
+function setup(showLiveErrors = false): {
   canvas: FakeCanvas
   renderer: NonogramRenderer
   model: ReturnType<typeof createModel>
@@ -183,7 +183,7 @@ function setup(showErrorsImmediately = false): {
     canvas: canvas as unknown as HTMLCanvasElement,
     model,
     puzzle: data,
-    showErrorsImmediately,
+    showLiveErrors,
   })
   // Total surface: (2 clues + 3 board + 1 margin) x
   // (1 clue + 2 board + 1 margin) cells at 20px.
@@ -249,7 +249,7 @@ describe('NonogramRenderer layout', () => {
     expect(cross?.fillStyle).toBe('#ffffff') // inverted black
   })
 
-  it('does not cross errors when showErrorsImmediately is off', () => {
+  it('does not cross errors when showLiveErrors is off', () => {
     const { canvas, renderer, model } = setup(false)
     model.paint({ i: 2, j: 0 }, toCellIndex(1, 2))
     canvas.context.calls.length = 0

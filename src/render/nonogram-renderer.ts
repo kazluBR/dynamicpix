@@ -38,8 +38,8 @@ export interface NonogramRendererOptions {
   readonly model: PuzzleModel
   /** Puzzle data: clue lists and settings (offsets, gridLength). */
   readonly puzzle: PuzzleJson
-  /** v1 `showErrorsImmediately`: cross wrongly painted cells at once. */
-  readonly showErrorsImmediately?: boolean
+  /** Cross wrongly painted cells at once (v1 `showErrorsImmediately`, renamed). */
+  readonly showLiveErrors?: boolean
   /** Development coordinate overlay, forwarded to the base class. */
   readonly debug?: boolean
 }
@@ -70,7 +70,7 @@ export function invertColor(color: string): string {
 export class NonogramRenderer extends CanvasRenderer {
   private readonly model: PuzzleModel
   private readonly puzzle: PuzzleJson
-  private readonly showErrorsImmediately: boolean
+  private readonly showLiveErrors: boolean
   private readonly preview = new Map<string, NonogramPreviewSquare>()
   private readonly validRows: boolean[]
   private readonly validColumns: boolean[]
@@ -100,7 +100,7 @@ export class NonogramRenderer extends CanvasRenderer {
     })
     this.model = options.model
     this.puzzle = options.puzzle
-    this.showErrorsImmediately = options.showErrorsImmediately ?? false
+    this.showLiveErrors = options.showLiveErrors ?? false
     this.validRows = new Array<boolean>(this.rows).fill(false)
     this.validColumns = new Array<boolean>(this.columns).fill(false)
     this.refreshValidation(null)
@@ -175,7 +175,7 @@ export class NonogramRenderer extends CanvasRenderer {
     )
     if (
       preview === undefined &&
-      this.showErrorsImmediately &&
+      this.showLiveErrors &&
       colorIndex !== 0 &&
       colorIndex !== this.model.getSolutionCell(position)
     ) {

@@ -11,7 +11,7 @@ import { Nonogram } from '../../src/nonogram.js'
 import marioFixtureText from '../fixtures/mario.json?raw'
 
 interface Harness {
-  create(size: number, showErrorsImmediately?: boolean): void
+  create(size: number, showLiveErrors?: boolean, lockCorrectCells?: boolean): void
   createWithCursor(cursor: string): void
   cursorStyle(): string
   createSecond(size: number): void
@@ -259,14 +259,15 @@ function marginPixelCounts(
 }
 
 const harness: Harness = {
-  create(size, showErrorsImmediately = false) {
+  create(size, showLiveErrors = false, lockCorrectCells = false) {
     game?.destroy()
     received.length = 0
     finishes = 0
     puzzle = generatedPuzzle(size)
     game = new Nonogram({
       container,
-      showErrorsImmediately,
+      showLiveErrors,
+      lockCorrectCells,
       onFinish: (): void => {
         finishes++
       },
@@ -304,7 +305,7 @@ const harness: Harness = {
     puzzle = JSON.parse(marioFixtureText) as PuzzleJson
     game = new Nonogram({
       container,
-      showErrorsImmediately: true,
+      showLiveErrors: true,
       onFinish: (): void => {
         finishes++
       },

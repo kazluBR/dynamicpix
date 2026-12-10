@@ -200,7 +200,7 @@ test.describe('nonogram Canvas renderer', () => {
     })
   })
 
-  test('showErrorsImmediately crosses a wrongly painted cell', async ({ page }) => {
+  test('showLiveErrors crosses a wrongly painted cell', async ({ page }) => {
     await openHarness(page)
     await page.evaluate(() => window.harness.create(20, true))
     // Generated solution at (2, 0) is empty; painting it is an error.
@@ -614,5 +614,47 @@ test.describe('pointer input (touch)', () => {
     await expect(page.getByRole('button', { name: 'Zoom in' })).toBeDisabled()
     await page.evaluate(() => window.harness.setZoom(1))
     expect((await page.evaluate(() => window.harness.canvasSize())).cssWidth).toBe(640)
+  })
+
+  test('lockCorrectCells locks correctly painted cells against pointer and keyboard', async ({
+    page,
+  }) => {
+    await openHarness(page)
+    // Generated 5x5 solution row 0: [1, 1, 0, 0, 1].
+    await page.evaluate(() => window.harness.create(5, false, true))
+    const cells = async (): Promise<readonly number[]> =>
+      (await page.evaluate(() => window.harness.getState())).cells
+    // Paint (0,0) correctly, then try to erase and to mark it.
+    const point = await cellPoint(page, 0, 0)
+    await page.mouse.click(point.x, point.y)
+    await expect.poll(cells).toEqual(expect.arrayContaining([1]))
+    await page.mouse.click(point.x, point.y)
+    await page.mouse.click(point.x, point.y, { button: 'right' })
+    expect((await cells())[0]).toBe(1)
+    const marks = (await page.evaluate(() => window.harness.getState())).marks
+    expect(marks[0]).toBe(false)
+    // Paint (2,0)..(4,0), then erase-drag across them: (4,0) is
+    // correct and locked, the segment skips it and erases the rest.
+    const from = await cellPoint(page, 2, 0)
+    const to = await cellPoint(page, 4, 0)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 5 })
+    await page.mouse.up()
+    expect((await cells()).slice(0, 5)).toEqual([1, 0, 1, 1, 1])
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 5 })
+    await page.mouse.up()
+    expect((await cells()).slice(0, 5)).toEqual([1, 0, 0, 0, 1])
+    // Keyboard: focus starts at (0,0); Space (erase toggle) and X
+    // (mark) leave the locked cell untouched.
+    await page.locator('#board canvas').focus()
+    await page.keyboard.press(' ')
+    await page.keyboard.press('x')
+    expect((await cells())[0]).toBe(1)
+    // Undo still crosses locked cells: it undoes the erase drag.
+    await page.evaluate(() => window.harness.undo())
+    expect((await cells()).slice(0, 5)).toEqual([1, 0, 1, 1, 1])
   })
 })
