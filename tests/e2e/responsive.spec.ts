@@ -6,6 +6,9 @@
 // The editor keeps its natural 20px cell size at every width and
 // scrolls inside the wrapper when the board does not fit.
 //
+// Task 6.4 extends this spec with the examples/ pages at the
+// same three widths.
+//
 // Screenshots are attached to the report, following the visual
 // regression approach of the other E2E specs (no committed PNGs).
 import { expect, test } from '@playwright/test'
@@ -169,4 +172,52 @@ test.describe('responsive sizing', () => {
     const state = await page.evaluate(() => window.harness.getState())
     expect(state.cells[0]).toBe(1)
   })
+})
+
+test.describe('responsive examples (Task 6.4)', () => {
+  for (const width of WIDTHS) {
+    test(`nonogram example opens and plays at ${width}px`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/examples/nonogram.html')
+      await expect(page.locator('#board canvas')).toHaveCount(1)
+      await expect(page.locator('#status')).toContainText('Mario puzzle loaded')
+      const pageOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(pageOverflow).toBeLessThanOrEqual(0)
+      await attachScreenshot(page, info, `example-nonogram-${width}px.png`)
+      // Playable: click the board, then Check reports through the
+      // status line instead of the v1 alert.
+      const box = await page.locator('#board canvas').boundingBox()
+      if (box === null) {
+        throw new Error('example canvas bounding box missing')
+      }
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await page.getByRole('button', { name: 'Check' }).click()
+      await expect(page.locator('#status')).toContainText('Check:')
+    })
+
+    test(`editor example opens and draws at ${width}px`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/examples/editor.html')
+      await expect(page.locator('#editor canvas')).toHaveCount(1)
+      await expect(page.locator('#status')).toContainText('Drawing 10 x 10')
+      const pageOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(pageOverflow).toBeLessThanOrEqual(0)
+      await attachScreenshot(page, info, `example-editor-${width}px.png`)
+      // Editable: a click paints and onChange updates the status;
+      // Export JSON is wired (download event fires).
+      const box = await page.locator('#editor canvas').boundingBox()
+      if (box === null) {
+        throw new Error('example editor canvas bounding box missing')
+      }
+      await page.mouse.click(box.x + 50, box.y + 50)
+      const download = page.waitForEvent('download')
+      await page.getByRole('button', { name: 'Export JSON' }).click()
+      expect((await download).suggestedFilename()).toBe('puzzle.json')
+      await expect(page.locator('#status')).toContainText('Exported puzzle.json')
+    })
+  }
 })

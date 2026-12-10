@@ -34,6 +34,22 @@ inside the wrapper instead of overflowing your page:
 
 The same rules ship in `examples/style.css`.
 
+## Examples (v2, in development)
+
+Two simple responsive pages live in `examples/`: a playable
+nonogram (`examples/nonogram.html`, loads the Mario fixture) and
+a puzzle editor (`examples/editor.html`, exports JSON in the v1
+format that the nonogram example can load). Run them with the
+Vite dev server:
+
+```bash
+npm run dev
+# then open /examples/nonogram.html or /examples/editor.html
+```
+
+They import the library source directly; the polished official
+demo is part of the Phase 7 release work.
+
 ## Keyboard (v2, in development)
 
 Both the nonogram and the editor work with the keyboard alone.
