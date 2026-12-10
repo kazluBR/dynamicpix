@@ -1,5 +1,5 @@
-// E2E harness page (Tasks 4.2-4.5, 5.1-5.3): exposes the Nonogram
-// and Editor facades and a deterministic puzzle generator on
+// E2E harness page (Tasks 4.2-4.5, 5.1-5.3, 6.5): exposes the
+// Nonogram and Editor facades and a deterministic puzzle generator on
 // `window` so Playwright can drive the real Canvas renderers in a
 // real browser. Test-only code; it is never part of the published
 // library.
@@ -27,6 +27,13 @@ interface Harness {
   makeMove(move: Move): void
   relayToSecond(move: Move): void
   secondState(): PuzzleState
+  secondReceivedMoves(): Move[]
+  secondFinishCount(): number
+  secondUndo(): void
+  secondDestroy(): void
+  secondCanvasSize(): { width: number; height: number; cssWidth: number; cssHeight: number }
+  secondCellCenter(i: number, j: number): { x: number; y: number }
+  secondCellPixel(i: number, j: number): number[]
   receivedMoves(): Move[]
   finishCount(): number
   freeze(): void
@@ -112,10 +119,16 @@ let editorChangeCount = 0
 let game: Nonogram | null = null
 let second: Nonogram | null = null
 let puzzle: PuzzleJson | null = null
+let secondPuzzle: PuzzleJson | null = null
 const received: Move[] = []
+const secondReceived: Move[] = []
 let finishes = 0
+let secondFinishes = 0
 container.addEventListener('receiveMove', (event) => {
   received.push((event as CustomEvent<Move>).detail)
+})
+container2.addEventListener('receiveMove', (event) => {
+  secondReceived.push((event as CustomEvent<Move>).detail)
 })
 
 function requireGame(): Nonogram {
@@ -133,18 +146,43 @@ function canvas(): HTMLCanvasElement {
   return element
 }
 
-function geometry(): { cell: number; offsetX: number; offsetY: number } {
-  if (puzzle === null) {
+function secondCanvas(): HTMLCanvasElement {
+  const element = container2.querySelector('canvas')
+  if (element === null) {
+    throw new Error('second renderer canvas missing')
+  }
+  return element
+}
+
+function geometryFor(
+  element: HTMLCanvasElement,
+  board: PuzzleJson | null,
+): { cell: number; offsetX: number; offsetY: number } {
+  if (board === null) {
     throw new Error('harness puzzle not created')
   }
-  const element = canvas()
-  const totalColumns = puzzle.settings.horizontalNumbersLength + puzzle.settings.width + 1
+  const totalColumns = board.settings.horizontalNumbersLength + board.settings.width + 1
   const cell = element.clientWidth / totalColumns
   return {
     cell,
-    offsetX: puzzle.settings.horizontalNumbersLength * cell,
-    offsetY: puzzle.settings.verticalNumbersLength * cell,
+    offsetX: board.settings.horizontalNumbersLength * cell,
+    offsetY: board.settings.verticalNumbersLength * cell,
   }
+}
+
+function geometry(): { cell: number; offsetX: number; offsetY: number } {
+  return geometryFor(canvas(), puzzle)
+}
+
+function pixelAt(element: HTMLCanvasElement, x: number, y: number): number[] {
+  const ctx = element.getContext('2d')
+  if (ctx === null) {
+    throw new Error('canvas context missing')
+  }
+  const scaleX = element.width / element.clientWidth
+  const scaleY = element.height / element.clientHeight
+  const data = ctx.getImageData(Math.floor(x * scaleX), Math.floor(y * scaleY), 1, 1).data
+  return [data[0] ?? -1, data[1] ?? -1, data[2] ?? -1, data[3] ?? -1]
 }
 
 function requireEditor(): Editor {
@@ -248,8 +286,16 @@ const harness: Harness = {
   },
   createSecond(size) {
     second?.destroy()
-    second = new Nonogram({ container: container2 })
-    second.init(generatedPuzzle(size))
+    secondReceived.length = 0
+    secondFinishes = 0
+    secondPuzzle = generatedPuzzle(size)
+    second = new Nonogram({
+      container: container2,
+      onFinish: (): void => {
+        secondFinishes++
+      },
+    })
+    second.init(secondPuzzle)
   },
   loadMario() {
     game?.destroy()
@@ -312,6 +358,39 @@ const harness: Harness = {
     }
     return second.getState()
   },
+  secondReceivedMoves() {
+    return secondReceived
+  },
+  secondFinishCount() {
+    return secondFinishes
+  },
+  secondUndo() {
+    if (second === null) {
+      throw new Error('second harness game not created')
+    }
+    second.undo()
+  },
+  secondDestroy() {
+    second?.destroy()
+    second = null
+  },
+  secondCanvasSize() {
+    const element = secondCanvas()
+    return {
+      width: element.width,
+      height: element.height,
+      cssWidth: element.clientWidth,
+      cssHeight: element.clientHeight,
+    }
+  },
+  secondCellCenter(i, j) {
+    const { cell, offsetX, offsetY } = geometryFor(secondCanvas(), secondPuzzle)
+    return { x: offsetX + (i + 0.5) * cell, y: offsetY + (j + 0.5) * cell }
+  },
+  secondCellPixel(i, j) {
+    const center = harness.secondCellCenter(i, j)
+    return pixelAt(secondCanvas(), center.x, center.y)
+  },
   receivedMoves() {
     return received
   },
@@ -358,15 +437,7 @@ const harness: Harness = {
     return { x: offsetX + i * cell, y: offsetY + (j + 0.5) * cell }
   },
   pixelAt(x, y) {
-    const element = canvas()
-    const ctx = element.getContext('2d')
-    if (ctx === null) {
-      throw new Error('canvas context missing')
-    }
-    const scaleX = element.width / element.clientWidth
-    const scaleY = element.height / element.clientHeight
-    const data = ctx.getImageData(Math.floor(x * scaleX), Math.floor(y * scaleY), 1, 1).data
-    return [data[0] ?? -1, data[1] ?? -1, data[2] ?? -1, data[3] ?? -1]
+    return pixelAt(canvas(), x, y)
   },
   cellPixel(i, j) {
     const center = harness.cellCenter(i, j)
