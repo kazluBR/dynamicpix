@@ -1,0 +1,79 @@
+{
+  "author": "Lucas Rollemberg",
+  "bugs": {
+    "url": "https://github.com/kazluBR/dynamicpix/issues"
+  },
+  "description": "JavaScript/TypeScript library to create and play nonograms, embeddable in other projects.",
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "eslint-import-resolver-typescript": "3.5.1",
+    "eslint-plugin-import": "^2.31.0",
+    "prettier": "^3.3.3",
+    "tsx": "^4.19.2",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "onFail": "error",
+      "version": "^24.0.0"
+    }
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/dynamicpix.mjs",
+      "require": "./dist/dynamicpix.cjs",
+      "types": "./dist/index.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "homepage": "https://github.com/kazluBR/dynamicpix#readme",
+  "jsdelivr": "./dist/dynamicpix.umd.js",
+  "keywords": [
+    "nonogram",
+    "puzzle",
+    "game",
+    "editor",
+    "canvas",
+    "typescript"
+  ],
+  "license": "MIT",
+  "main": "./dist/dynamicpix.cjs",
+  "module": "./dist/dynamicpix.mjs",
+  "name": "dynamicpix",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kazluBR/dynamicpix.git"
+  },
+  "scripts": {
+    "bench": "tsx bench/bench.ts",
+    "bench:canvas": "tsx bench/browser-bench.ts --driver canvas",
+    "bench:v1": "tsx bench/browser-bench.ts",
+    "bench:v2": "tsx bench/browser-bench.ts --driver canvas-v2",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "dev": "vite",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" --no-error-on-unmatched-pattern",
+    "lint": "eslint src tests bench examples --ext .ts --no-error-on-unmatched-pattern",
+    "prepack": "npm run build",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:package": "node tests/package/verify-package.mjs",
+    "test:watch": "vitest"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "unpkg": "./dist/dynamicpix.umd.js",
+  "version": "2.0.0"
+}
