@@ -13,6 +13,8 @@ the editor is at 1.2.3.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-10
+
 ### Added
 
 - TypeScript tooling and build (Task 0.2, PR #33): `package.json`
