@@ -81,7 +81,9 @@ dynamicpix benchmark — driver: model
 
 ## Measuring the v1 baseline (browser runner)
 
-The v1 driver cannot run in-process: the legacy code (`src/legacy/`)
+The v1 driver cannot run in-process: the legacy code (read from
+the `v1.2.3` tag, `dist/nonogram.js` and `dist/editor.js`; the
+working copy under `src/legacy/` was removed in Task 7.5)
 builds real SVG in the DOM, reads nodes back by id and serializes
 the whole SVG for undo. It is measured in a real Chrome through
 `bench/browser-bench.ts`, with the same scenarios, the same metric

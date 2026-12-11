@@ -8,6 +8,14 @@
 // `readFileSync` was added in Task 5.3 for the E2E round-trip
 // spec, which runs in Node under Playwright and reads the puzzle
 // fixtures from disk.
+declare module 'node:child_process' {
+  export function execFileSync(
+    file: string,
+    args: readonly string[],
+    options: { encoding: string },
+  ): string
+}
+
 declare module 'node:fs' {
   export function existsSync(path: string): boolean
   export function mkdirSync(path: string, options: { recursive: boolean }): void

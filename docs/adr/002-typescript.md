@@ -38,7 +38,9 @@ nested generics, conditional types extracted to named aliases).
 ## Consequences
 
 - All new code is typed; public boundaries have explicit return types.
-- `src/legacy/` stays outside compilation.
+- The v1 copy that lived in `src/legacy/` stayed outside
+  compilation while it existed; it was removed in Task 7.5,
+  after verifying the `v1.2.3` tag holds it byte-for-byte.
 
 ## References
 

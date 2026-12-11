@@ -877,6 +877,27 @@ the editor is at 1.2.3.
   v1 spatial layout, descriptive `aria-label`s and the disabled
   state at the size limits. No icon font, no new dependency.
 
+### Removed
+
+- The v1 working copy under `src/legacy/` (Task 7.5, final
+  validation): before removing it, the `v1.2.3` tag was
+  re-verified on the remote — it points to
+  `cef8cd3a748a519d91f28ea6b7b4a783fff2f4a2`, and
+  `dist/nonogram.js` (nonogram 1.2.3) and `dist/editor.js`
+  (editor 1.0.0) at that tag are byte-for-byte identical to the
+  removed copy (SHA-256 `ffe4e545…` and `92414a83…`). The tag is
+  now the single archive of the v1 code; the v1 benchmark driver
+  reads both scripts from it (`git show v1.2.3:dist/…`) instead
+  of the working copy, and the `src/legacy` excludes left both
+  tsconfigs. Final validation on `development` before the
+  removal: 337 unit tests, 59 E2E tests, package smoke test,
+  lint, typecheck and build all green; the `canvas-v2`
+  benchmarks were repeated — deterministic metrics unchanged
+  (9 DOM nodes, same undo payloads), timings roughly 1.5-2x the
+  Phase 4 gate numbers recorded in ADR-001 (features added in
+  Phases 5-6 and machine variance; drag throughput stays far
+  above both 60 fps and the v1 baseline at every size).
+
 ### Changed
 
 - Lint and format scripts gained `--no-error-on-unmatched-pattern`:

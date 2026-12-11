@@ -136,7 +136,6 @@ src/
     keyboard.ts            # keyboard (arrows, Space/Enter, X, Ctrl+Z)
   a11y/                    # accessibility — ARIA layer + text fallback (not in 2.0.0; future undecided, ADR-001 revision)
   compat/                  # no legacy shim adopted (Task 7.2 decision; see migration guide)
-  legacy/                  # intact copy of v1, reference only — outside compilation
 tests/
   core/*.test.ts           # unit tests for the model (Vitest)
   nonogram.test.ts         # Nonogram facade delegation tests

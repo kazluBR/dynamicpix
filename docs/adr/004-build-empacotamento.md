@@ -41,8 +41,9 @@ Package shape (Task 7.1):
 - `dist/` is generated, never versioned. The hand-versioned v1
   files (`dist/nonogram.js`, `dist/editor.js` and the
   `dist/*/1.x.y/*-min.js` minified builds) were removed in Task 7.1;
-  v1 remains preserved byte-for-byte in `src/legacy/` and in the
-  `v1.2.3` tag.
+  v1 remains preserved byte-for-byte in the `v1.2.3` tag (the
+  working copy in `src/legacy/` was removed in Task 7.5, after
+  verifying the tag against it).
 - The public surface is `Nonogram`, `Editor` and the public types
   re-exported by `src/index.ts` — internal helpers (assert
   utilities, renderer/input contracts) are not exported.

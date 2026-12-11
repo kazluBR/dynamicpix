@@ -4,9 +4,9 @@
 // `getElementById`, no document-wide queries. Every instance owns
 // its container subtree, which is what makes two boards on one
 // page independent (proven behaviorally in
-// tests/e2e/multi-instance.spec.ts). The v1 copy under
-// `src/legacy/` is reference only and excluded by the glob
-// extension: it is plain `.js`, never `.ts`.
+// tests/e2e/multi-instance.spec.ts). The v1 code itself is not
+// in the tree anymore (removed in Task 7.5; it lives in the
+// `v1.2.3` tag), so the glob only ever sees v2 TypeScript.
 import { describe, expect, it } from 'vitest'
 
 const sources = import.meta.glob<string>('../src/**/*.ts', {
@@ -27,7 +27,6 @@ const FORBIDDEN: readonly { name: string; pattern: RegExp }[] = [
 describe('instance isolation source gate', () => {
   it('scans the v2 sources', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(10)
-    expect(Object.keys(sources).some((path) => path.includes('/legacy/'))).toBe(false)
   })
 
   for (const { name, pattern } of FORBIDDEN) {
