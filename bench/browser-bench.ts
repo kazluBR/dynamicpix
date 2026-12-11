@@ -39,6 +39,7 @@
 // `bench/results/canvas-v2.json` respectively, and printed
 // human-readable and as JSON (like `npm run bench`).
 
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
@@ -77,7 +78,7 @@ declare const process: {
   exit(code?: number): never
 }
 
-// Minimal public surface of the v1 legacy classes (`src/legacy/`).
+// Minimal public surface of the v1 legacy classes (tag `v1.2.3`).
 // These are browser globals once the legacy scripts are loaded in
 // the page; they are declared here only so the page-side measurement
 // function typechecks. They are never called from Node.
@@ -604,8 +605,18 @@ export function assertFiniteResult(result: BenchmarkResult): void {
   }
 }
 
+/**
+ * Reads one v1 script from the `v1.2.3` tag. The working copy that
+ * used to live in `src/legacy/` was removed in Task 7.5, after
+ * verifying the tag holds both files byte-for-byte; the tag is now
+ * the single source for re-running the v1 baseline.
+ */
+function readLegacyScript(name: 'nonogram' | 'editor'): string {
+  return execFileSync('git', ['show', `v1.2.3:dist/${name}.js`], { encoding: 'utf8' })
+}
+
 /** Creates a page with the containers and one legacy script loaded. */
-async function createLegacyPage(browser: Browser, scriptPath: string): Promise<Page> {
+async function createLegacyPage(browser: Browser, scriptContent: string): Promise<Page> {
   const page: Page = await browser.newPage()
   // The `__name` shim: tsx transpiles nested functions with an
   // esbuild `__name(fn, "name")` call, whose helper lives at the
@@ -618,7 +629,7 @@ async function createLegacyPage(browser: Browser, scriptPath: string): Promise<P
     '<div id="nonogram"></div><div id="editor"></div>' +
       '<script>function __name(fn) { return fn }</script>',
   )
-  await page.addScriptTag({ path: scriptPath })
+  await page.addScriptTag({ content: scriptContent })
   return page
 }
 
@@ -808,8 +819,8 @@ async function runBrowserBenchmark(
     // each loading one script — and the runner mirrors that: the
     // play scenarios run on the nonogram page, `editor-max` on the
     // editor page.
-    const nonogramPage = await createLegacyPage(browser, `${process.cwd()}/src/legacy/nonogram.js`)
-    const editorPage = await createLegacyPage(browser, `${process.cwd()}/src/legacy/editor.js`)
+    const nonogramPage = await createLegacyPage(browser, readLegacyScript('nonogram'))
+    const editorPage = await createLegacyPage(browser, readLegacyScript('editor'))
     const scenarios: ScenarioMetrics[] = []
     const undoSerialized: V1UndoSerialized[] = []
     const resizeRebuild: V1ResizeRebuild[] = []

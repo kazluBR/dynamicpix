@@ -32,8 +32,7 @@
   },
   "exclude": [
     "node_modules",
-    "dist",
-    "src/legacy"
+    "dist"
   ],
   "include": [
     "src",
