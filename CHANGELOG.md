@@ -897,6 +897,13 @@ the editor is at 1.2.3.
   Phase 4 gate numbers recorded in ADR-001 (features added in
   Phases 5-6 and machine variance; drag throughput stays far
   above both 60 fps and the v1 baseline at every size).
+- All `.gitkeep` placeholders (Task 7.5): every directory they
+  held open now has real content, except `src/a11y/` and
+  `src/compat/`, which were empty — the ARIA layer is not in
+  2.0.0 (future undecided, ADR-001 revision) and no legacy shim
+  was adopted (Task 7.2 decision) — so both directories are
+  gone, along with their entries in the AGENTS.md structure
+  tree.
 
 ### Changed
 
